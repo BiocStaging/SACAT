@@ -28,7 +28,9 @@ sequencing depth and the distribution of positive counts to estimate how
 likely an observed zero is to reflect structural absence (SA).
 
 We use oral samples from the Human Microbiome Project to ask which genera
-differ between the two sites. SACAT tests for differences in SA and in
+differ between the two sites. Each entry in the count matrix is the number of
+sequencing reads assigned to one genus in one sample.
+SACAT tests for differences in SA and in
 relative abundance (RA) conditional on presence, and combines the evidence
 in an omnibus test. A related Bioconductor method, [MaAsLin 3][], tests
 for differences in observed detection and in abundance among detected samples.
