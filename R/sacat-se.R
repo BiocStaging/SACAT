@@ -1,11 +1,12 @@
 # Assisted-by: OpenAI Codex
 
-#' Run SACAT on a SummarizedExperiment
+#' Compare two groups using a SummarizedExperiment
 #'
-#' Extracts a count assay and sample metadata from a
-#' [SummarizedExperiment::SummarizedExperiment] and passes them to [sacat()].
-#' Rows represent taxa and columns represent samples. The statistical model,
-#' input validation, and analysis options are those of `sacat()`.
+#' Use `sacat_se()` to compare two groups when your counts and sample
+#' information are stored in a [SummarizedExperiment][SummarizedExperiment::SummarizedExperiment].
+#' It runs [sacat()] using raw counts from the selected assay and group
+#' labels and any covariates from `colData()`. Supply each sample's total
+#' read count before taxon filtering in `library_size`.
 #'
 #' Original sequencing depths must be supplied explicitly. They are never
 #' calculated from assay column sums, which may omit taxa removed before the

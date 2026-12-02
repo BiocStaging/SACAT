@@ -2,7 +2,7 @@
 % Please edit documentation in R/sacat.R
 \name{sacat}
 \alias{sacat}
-\title{Structural-Absence and Conditional-Abundance Testing}
+\title{Compare two groups using a microbiome count table}
 \usage{
 sacat(
   counts,
@@ -129,11 +129,12 @@ status and reason codes, and numerical warnings.}
 }
 }
 \description{
-Fits SACAT to microbiome count data and tests a binary group contrast in
-structural-absence probability, relative abundance conditional on presence,
-or both. Sequencing depth enters the latent-state count model so that an
-observed zero can receive different posterior support for structural absence
-and nondetection across samples.
+For each taxon, \code{sacat()} tests whether two groups differ in the probability
+of structural absence (SA) or in relative abundance (RA) when present.
+A zero count can reflect SA or nondetection despite presence (ND), meaning
+the taxon was present but yielded no reads. You can adjust the comparison
+for covariates. By default, the results table reports SA and RA p-values
+and an omnibus p-value that combines evidence from both tests.
 }
 \details{
 The structural-absence component estimates the conditional-present count

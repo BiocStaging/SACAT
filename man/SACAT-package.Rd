@@ -6,9 +6,20 @@
 \alias{SACAT-package}
 \title{Structural-Absence and Conditional-Abundance Testing}
 \description{
-SACAT provides depth-aware inference for structural-absence and
-relative-abundance associations in microbiome count data. It reports the
-two components separately and combines them in an omnibus analysis.
+In microbiome data, a zero count can reflect either structural absence
+(SA), when the taxon is absent from the sample, or nondetection despite
+presence (ND), when the taxon is present but yields no reads at the
+available sequencing depth. Treating all zeros alike obscures this
+distinction.
+
+\strong{Structural-Absence and Conditional-Abundance Testing (SACAT)} uses
+sequencing depth and the distribution of positive counts to quantify how
+much evidence each observed zero provides for structural absence. SACAT
+tests whether the probability of SA differs between groups. For relative
+abundance (RA) conditional on presence, it tests whether a taxon's change
+between groups differs from the typical change among other taxa.
+Both tests allow for covariate adjustment, and an omnibus
+test combines their evidence for a group association.
 }
 \seealso{
 Useful links:

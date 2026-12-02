@@ -1075,10 +1075,14 @@
     invisible(NULL)
 }
 
-#' Plot a SACAT association profile
+#' Plot SACAT results for selected taxa
 #'
-#' For each selected taxon, plot the component tests alongside observed
-#' detection, estimated sources of zeros, and abundance in each group.
+#' For each selected taxon, `plot(fit)` shows the structural absence (SA)
+#' and relative abundance (RA) test results. The bars show the fraction of
+#' samples with detections in each group and the estimated fractions with
+#' SA or nondetection despite presence (ND). In the abundance panel, points
+#' show relative abundance in samples with positive counts, and diamonds
+#' show fitted relative abundance when present.
 #'
 #' **A. Component tests.** A positive structural-absence (SA) statistic
 #' favors more frequent absence in the comparison group at the same

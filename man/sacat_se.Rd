@@ -2,7 +2,7 @@
 % Please edit documentation in R/sacat-se.R
 \name{sacat_se}
 \alias{sacat_se}
-\title{Run SACAT on a SummarizedExperiment}
+\title{Compare two groups using a SummarizedExperiment}
 \usage{
 sacat_se(object, formula, group, library_size, assay = "counts", ...)
 }
@@ -32,10 +32,11 @@ Defaults to \code{"counts"}.}
 A \code{sacat} object, as returned by \code{\link[=sacat]{sacat()}}.
 }
 \description{
-Extracts a count assay and sample metadata from a
-\link[SummarizedExperiment:SummarizedExperiment]{SummarizedExperiment::SummarizedExperiment} and passes them to \code{\link[=sacat]{sacat()}}.
-Rows represent taxa and columns represent samples. The statistical model,
-input validation, and analysis options are those of \code{sacat()}.
+Use \code{sacat_se()} to compare two groups when your counts and sample
+information are stored in a \link[SummarizedExperiment:SummarizedExperiment]{SummarizedExperiment}.
+It runs \code{\link[=sacat]{sacat()}} using raw counts from the selected assay and group
+labels and any covariates from \code{colData()}. Supply each sample's total
+read count before taxon filtering in \code{library_size}.
 }
 \details{
 Original sequencing depths must be supplied explicitly. They are never

@@ -2,7 +2,7 @@
 % Please edit documentation in R/plot-sacat.R
 \name{plot.sacat}
 \alias{plot.sacat}
-\title{Plot a SACAT association profile}
+\title{Plot SACAT results for selected taxa}
 \usage{
 \method{plot}{sacat}(
   x,
@@ -66,8 +66,12 @@ abundances in \code{p$data}, the bar segments in \code{p$zero_sources}, and the
 individual observations in \code{p$positive_abundance}.
 }
 \description{
-For each selected taxon, plot the component tests alongside observed
-detection, estimated sources of zeros, and abundance in each group.
+For each selected taxon, \code{plot(fit)} shows the structural absence (SA)
+and relative abundance (RA) test results. The bars show the fraction of
+samples with detections in each group and the estimated fractions with
+SA or nondetection despite presence (ND). In the abundance panel, points
+show relative abundance in samples with positive counts, and diamonds
+show fitted relative abundance when present.
 }
 \details{
 \strong{A. Component tests.} A positive structural-absence (SA) statistic

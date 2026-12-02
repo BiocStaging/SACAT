@@ -2,9 +2,21 @@
 
 #' Structural-Absence and Conditional-Abundance Testing
 #'
-#' SACAT provides depth-aware inference for structural-absence and
-#' relative-abundance associations in microbiome count data. It reports the
-#' two components separately and combines them in an omnibus analysis.
+#' @description
+#' In microbiome data, a zero count can reflect either structural absence
+#' (SA), when the taxon is absent from the sample, or nondetection despite
+#' presence (ND), when the taxon is present but yields no reads at the
+#' available sequencing depth. Treating all zeros alike obscures this
+#' distinction.
+#'
+#' **Structural-Absence and Conditional-Abundance Testing (SACAT)** uses
+#' sequencing depth and the distribution of positive counts to quantify how
+#' much evidence each observed zero provides for structural absence. SACAT
+#' tests whether the probability of SA differs between groups. For relative
+#' abundance (RA) conditional on presence, it tests whether a taxon's change
+#' between groups differs from the typical change among other taxa.
+#' Both tests allow for covariate adjustment, and an omnibus
+#' test combines their evidence for a group association.
 #'
 #' @keywords internal
 #' @importFrom stats lm.fit median optim optimHess pchisq plogis pnorm qlogis
@@ -4126,13 +4138,14 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
     result
 }
 
-#' Structural-Absence and Conditional-Abundance Testing
+#' Compare two groups using a microbiome count table
 #'
-#' Fits SACAT to microbiome count data and tests a binary group contrast in
-#' structural-absence probability, relative abundance conditional on presence,
-#' or both. Sequencing depth enters the latent-state count model so that an
-#' observed zero can receive different posterior support for structural absence
-#' and nondetection across samples.
+#' For each taxon, `sacat()` tests whether two groups differ in the probability
+#' of structural absence (SA) or in relative abundance (RA) when present.
+#' A zero count can reflect SA or nondetection despite presence (ND), meaning
+#' the taxon was present but yielded no reads. You can adjust the comparison
+#' for covariates. By default, the results table reports SA and RA p-values
+#' and an omnibus p-value that combines evidence from both tests.
 #'
 #' The structural-absence component estimates the conditional-present count
 #' distribution from positive counts, estimates structural-absence nuisance
@@ -4469,9 +4482,9 @@ sacat <- function(counts, metadata, formula, group, library_size,
 
 #' Summarize a SACAT fit or extract its results
 #'
-#' `print()` summarizes the fitted contrast, available tests, and discoveries.
-#' `as.data.frame()` returns the taxon-level results table. See [sacat()] for
-#' the result columns and [plot.sacat()] for an association profile.
+#' Use `print(fit)` to see which groups were compared, how many taxa were
+#' retained, and how many were significant in each test. Use
+#' `as.data.frame(fit)` to get the full results table, with one row per taxon.
 #'
 #' @param x A fitted object returned by [sacat()] or [sacat_se()].
 #' @param ... Additional arguments passed to [base::as.data.frame()] by the

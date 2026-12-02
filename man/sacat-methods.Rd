@@ -23,7 +23,7 @@ data-frame method. The print method ignores additional arguments.}
 data frame with one row per taxon.
 }
 \description{
-\code{print()} summarizes the fitted contrast, available tests, and discoveries.
-\code{as.data.frame()} returns the taxon-level results table. See \code{\link[=sacat]{sacat()}} for
-the result columns and \code{\link[=plot.sacat]{plot.sacat()}} for an association profile.
+Use \code{print(fit)} to see which groups were compared, how many taxa were
+retained, and how many were significant in each test. Use
+\code{as.data.frame(fit)} to get the full results table, with one row per taxon.
 }
