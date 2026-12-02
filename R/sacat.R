@@ -7,7 +7,8 @@
 #' two components separately and combines them in an omnibus analysis.
 #'
 #' @keywords internal
-#' @import stats
+#' @importFrom stats lm.fit median optim optimHess pchisq plogis pnorm qlogis
+#'   uniroot
 #' @importFrom Rcpp evalCpp
 #' @useDynLib SACAT, .registration = TRUE
 "_PACKAGE"
@@ -32,7 +33,7 @@ count_clamp <- function(x, lo, hi) {
         value <= .Machine$integer.max
     if (!valid) {
         stop(sprintf("`%s` must be one integer at least %d.", name, minimum),
-             call. = FALSE)
+            call. = FALSE)
     }
     as.integer(round(value))
 }
@@ -59,9 +60,9 @@ make_count_gh_rule <- function(Q = 21L) {
     }
     cache_key <- as.character(Q)
     if (exists(cache_key, envir = .sacat_count_gh_cache,
-               inherits = FALSE)) {
+        inherits = FALSE)) {
         return(get(cache_key, envir = .sacat_count_gh_cache,
-                   inherits = FALSE))
+            inherits = FALSE))
     }
     J <- matrix(0, Q, Q)
     if (Q > 1L) {
@@ -94,9 +95,9 @@ make_structural_gh_rule <- function(Q = 1001L) {
     }
     cache_key <- as.character(Q)
     if (exists(cache_key, envir = .sacat_structural_gh_cache,
-               inherits = FALSE)) {
+        inherits = FALSE)) {
         return(get(cache_key, envir = .sacat_structural_gh_cache,
-                   inherits = FALSE))
+            inherits = FALSE))
     }
     package_rule <- statmod::gauss.quad(Q, kind = "hermite")
     node <- as.numeric(package_rule$nodes)
@@ -148,8 +149,8 @@ make_structural_gh_rule <- function(Q = 1001L) {
 }
 
 count_latent_mode <- function(y, N, eta, sigma, iterations = 80L,
-                              score_tolerance = 1e-12,
-                              bracket_tolerance = 1e-12) {
+        score_tolerance = 1e-12,
+        bracket_tolerance = 1e-12) {
     y <- as.numeric(y)
     N <- as.numeric(N)
     eta <- as.numeric(eta)
@@ -193,11 +194,11 @@ count_latent_mode <- function(y, N, eta, sigma, iterations = 80L,
         stop("Safeguarded latent-mode solver failed to converge.")
     }
     list(mode = x, curvature = curvature, score = score,
-         bracket_width = upper - lower)
+        bracket_width = upper - lower)
 }
 
 count_log_hy_adaptive_ref <- function(y, N, eta, sigma, gh,
-                                      return_nodes = FALSE) {
+        return_nodes = FALSE) {
     y <- as.numeric(y)
     N <- as.numeric(N)
     eta <- as.numeric(eta)
@@ -225,7 +226,7 @@ count_log_hy_adaptive_ref <- function(y, N, eta, sigma, gh,
     log_kernel <- sweep(x_node, 1L, y, "*") -
         sweep(count_softplus(x_node), 1L, N, "*") -
         sweep((x_node - matrix(eta, nrow = n, ncol = Q))^2, 1L,
-              rep(2 * sigma^2, n), "/") -
+            rep(2 * sigma^2, n), "/") -
         log(sigma) - 0.5 * log(2 * pi)
     log_choose <- lgamma(N + 1) - lgamma(y + 1) - lgamma(N - y + 1)
     log_terms <- log_kernel +
@@ -237,13 +238,13 @@ count_log_hy_adaptive_ref <- function(y, N, eta, sigma, gh,
         return(log_hy)
     }
     list(log_hy = log_hy, log_terms = log_terms,
-         log_term_normalizer = count_row_log_sum_exp(log_terms),
-         x_node = x_node, mode = mode, curvature = curvature)
+        log_term_normalizer = count_row_log_sum_exp(log_terms),
+        x_node = x_node, mode = mode, curvature = curvature)
 }
 
 # Use the compiled kernel for the final objective evaluations.
 count_log_hy_adaptive <- function(y, N, eta, sigma, gh,
-                                  return_nodes = FALSE) {
+        return_nodes = FALSE) {
     if (isTRUE(return_nodes)) {
         return(count_log_hy_adaptive_ref(
             y = y, N = N, eta = eta, sigma = sigma, gh = gh,
@@ -278,7 +279,10 @@ count_design_matrix <- function(g = NULL, z = NULL, include_group = FALSE,
     colnames(X) <- "Intercept"
     if (include_group) {
         if (is.null(g) || length(g) != n) {
-            stop("g must be supplied with one entry per sample when group is included.")
+            stop(
+                "g must be supplied with one entry per sample ",
+                "when group is included."
+            )
         }
         X <- cbind(X, Group = as.numeric(g))
     }
@@ -534,7 +538,7 @@ cauchy_combination <- function(ps) {
     }
     if (!ncol(z)) {
         X_b <- matrix(1, nrow = n, ncol = 1L,
-                      dimnames = list(NULL, "Intercept"))
+            dimnames = list(NULL, "Intercept"))
         X_eta <- cbind(Intercept = 1, Group = group)
     } else {
         X_b <- cbind(Intercept = 1, z)
@@ -548,7 +552,7 @@ cauchy_combination <- function(ps) {
 }
 
 .sacat_abundance_empty_fit <- function(status, n = 0L,
-                                       diagnostics = list()) {
+        diagnostics = list()) {
     diagnostic_value <- function(name, default) {
         value <- diagnostics[[name]]
         if (is.null(value) || !length(value)) default else value
@@ -679,7 +683,7 @@ cauchy_combination <- function(ps) {
                 stop("The higher-order quadrature differences are non-finite.")
             }
             list(ok = TRUE, differences = differences,
-                 error = NA_character_)
+                error = NA_character_)
         },
         error = function(e) {
             list(
@@ -878,6 +882,101 @@ cauchy_combination <- function(ps) {
     )
 }
 
+.sacat_abundance_positive_support <- function(
+        y, group, X_eta, min_positive_samples) {
+    positive <- y > 0
+    positive_count <- sum(positive)
+    parameter_count <- ncol(X_eta) + 1L
+    reason <- if (positive_count < min_positive_samples) {
+        "insufficient_positive_support"
+    } else if (length(unique(group[positive])) < 2L) {
+        "positive_counts_in_one_group_only"
+    } else if (qr(X_eta[positive, , drop = FALSE])$rank < ncol(X_eta)) {
+        "rank_deficient_positive_mark_design"
+    } else if (positive_count <= parameter_count) {
+        "insufficient_positive_mark_information"
+    }
+    list(
+        reason = reason, positive_count = positive_count,
+        parameter_count = parameter_count
+    )
+}
+
+.sacat_abundance_raw_contrast <- function(
+        beta_fit, root_polish, X_b, gh_effect, control) {
+    beta <- root_polish$beta
+    linearization <- root_polish$linearization
+    effect <- tryCatch(
+        .sacat_abundance_mark_effect(beta, X_b, gh_effect),
+        error = function(e) NA_real_
+    )
+    effect_gradient <- tryCatch(
+        as.numeric(zt_central_derivative_matrix_fixed(
+            function(value) {
+                .sacat_abundance_mark_effect(
+                    value, X_b, gh_effect
+                )
+            },
+            beta,
+            linearization$step_info$step,
+            f0 = effect,
+            scheme = linearization$step_info$scheme
+        )),
+        error = function(e) NULL
+    )
+    if (!is.finite(effect) || is.null(effect_gradient) ||
+        any(!is.finite(effect_gradient))) {
+        return(list(ok = FALSE,
+                    reason = "conditional_present_effect_gradient_failed"))
+    }
+
+    influence_solve <- .sacat_abundance_equilibrated_solve(
+        linearization$information,
+        t(linearization$score),
+        condition_limit = control$jacobian_condition_limit,
+        backward_tolerance = 1e-8
+    )
+    if (!isTRUE(influence_solve$ok)) {
+        reason <- if (identical(
+            influence_solve$reason, "linear_solve_unstable"
+        )) {
+            "conditional_present_influence_solve_unstable"
+        } else {
+            "conditional_present_influence_solve_failed"
+        }
+        return(list(
+            ok = FALSE, reason = reason,
+            diagnostics = list(
+                jacobian_condition = influence_solve$raw_condition,
+                equilibrated_jacobian_condition =
+                    influence_solve$equilibrated_condition,
+                jacobian_backward_error = influence_solve$backward_error,
+                jacobian_rank = influence_solve$rank,
+                solver_diagnostics = list(
+                    beta_fit = beta_fit,
+                    linearization = linearization,
+                    influence_solve = influence_solve
+                )
+            )
+        ))
+    }
+
+    parameter_contribution <- influence_solve$solution
+    phi <- as.numeric(effect_gradient %*% parameter_contribution)
+    phi <- phi - mean(phi)
+    raw_variance <- sum(phi^2)
+    if (any(!is.finite(phi)) || !is.finite(raw_variance) ||
+        raw_variance <= 0) {
+        return(list(ok = FALSE,
+                    reason = "conditional_present_nonpositive_variance"))
+    }
+
+    list(
+        ok = TRUE, effect = effect, gradient = effect_gradient,
+        influence_solve = influence_solve, phi = phi, variance = raw_variance
+    )
+}
+
 .sacat_abundance_fit_taxon <- function(
         y, N, group, z, gh_fit, gh_effect, control,
         min_positive_samples = 3L, check_quadrature = FALSE,
@@ -908,29 +1007,11 @@ cauchy_combination <- function(ps) {
 
     design <- .sacat_abundance_designs(group, z)
     X_eta <- design$X_eta
-    positive <- y > 0
-    positive_count <- sum(positive)
-    parameter_count <- ncol(X_eta) + 1L
-    if (positive_count < min_positive_samples) {
-        return(empty_fit(
-            "insufficient_positive_support"
-        ))
-    }
-    if (length(unique(group[positive])) < 2L) {
-        return(empty_fit(
-            "positive_counts_in_one_group_only"
-        ))
-    }
-    if (qr(X_eta[positive, , drop = FALSE])$rank < ncol(X_eta)) {
-        return(empty_fit(
-            "rank_deficient_positive_mark_design"
-        ))
-    }
-    if (positive_count <= parameter_count) {
-        return(empty_fit(
-            "insufficient_positive_mark_information"
-        ))
-    }
+    support <- .sacat_abundance_positive_support(
+        y, group, X_eta, min_positive_samples
+    )
+    if (!is.null(support$reason)) return(empty_fit(support$reason))
+    positive_count <- support$positive_count
 
     beta_fit <- if (is.null(conditional_present_fit)) {
         zt_fit_beta(y, N, X_eta, gh_fit)
@@ -981,82 +1062,23 @@ cauchy_combination <- function(ps) {
     beta <- root_polish$beta
     linearization <- root_polish$linearization
 
-    effect <- tryCatch(
-        .sacat_abundance_mark_effect(beta, design$X_b, gh_effect),
-        error = function(e) NA_real_
+    contrast <- .sacat_abundance_raw_contrast(
+        beta_fit, root_polish, design$X_b, gh_effect, control
     )
-    effect_gradient <- tryCatch(
-        as.numeric(zt_central_derivative_matrix_fixed(
-            function(value) {
-                .sacat_abundance_mark_effect(
-                    value, design$X_b, gh_effect
-                )
-            },
-            beta,
-            linearization$step_info$step,
-            f0 = effect,
-            scheme = linearization$step_info$scheme
-        )),
-        error = function(e) NULL
-    )
-    if (!is.finite(effect) || is.null(effect_gradient) ||
-        any(!is.finite(effect_gradient))) {
-        return(empty_fit(
-            "conditional_present_effect_gradient_failed"
-        ))
+    if (!isTRUE(contrast$ok)) {
+        return(empty_fit(contrast$reason, contrast$diagnostics))
     }
 
-    influence_solve <- .sacat_abundance_equilibrated_solve(
-        linearization$information,
-        t(linearization$score),
-        condition_limit = control$jacobian_condition_limit,
-        backward_tolerance = 1e-8
-    )
-    if (!isTRUE(influence_solve$ok)) {
-        reason <- if (identical(
-            influence_solve$reason, "linear_solve_unstable"
-        )) {
-            "conditional_present_influence_solve_unstable"
-        } else {
-            "conditional_present_influence_solve_failed"
-        }
-        return(empty_fit(
-            reason,
-            list(
-                jacobian_condition = influence_solve$raw_condition,
-                equilibrated_jacobian_condition =
-                    influence_solve$equilibrated_condition,
-                jacobian_backward_error = influence_solve$backward_error,
-                jacobian_rank = influence_solve$rank,
-                solver_diagnostics = list(
-                    beta_fit = beta_fit,
-                    linearization = linearization,
-                    influence_solve = influence_solve
-                )
-            )
-        ))
-    }
-
-    parameter_contribution <- influence_solve$solution
-    phi <- as.numeric(effect_gradient %*% parameter_contribution)
-    phi <- phi - mean(phi)
-    raw_variance <- sum(phi^2)
-    if (any(!is.finite(phi)) || !is.finite(raw_variance) ||
-        raw_variance <= 0) {
-        return(empty_fit(
-            "conditional_present_nonpositive_variance"
-        ))
-    }
-
+    influence_solve <- contrast$influence_solve
     score_sum <- colSums(linearization$score)
-    final_root_correction <- rowSums(parameter_contribution)
+    final_root_correction <- rowSums(influence_solve$solution)
     root_step <- max(
         abs(final_root_correction) / pmax(1, abs(beta))
     )
     score_residue <- max(abs(score_sum))
     scaled_score_residue <- score_residue / positive_count
-    raw_se <- sqrt(raw_variance)
-    raw_z <- effect / raw_se
+    raw_se <- sqrt(contrast$variance)
+    raw_z <- contrast$effect / raw_se
     numerical_warning <- unique(c(
         beta_fit$numerical_warnings,
         if (beta_fit$bound_expansions > 0L) {
@@ -1079,7 +1101,7 @@ cauchy_combination <- function(ps) {
         X_eta = X_eta,
         X_b = design$X_b,
         gh = gh_fit,
-        fitted_effect = effect,
+        fitted_effect = contrast$effect,
         check_quadrature = check_quadrature
     )
 
@@ -1087,10 +1109,10 @@ cauchy_combination <- function(ps) {
         available = TRUE,
         status = "ok",
         theta = beta,
-        raw_delta = effect,
+        raw_delta = contrast$effect,
         raw_se = raw_se,
         raw_p = 2 * pnorm(-abs(raw_z)),
-        phi = phi,
+        phi = contrast$phi,
         score_residue = score_residue,
         scaled_score_residue = scaled_score_residue,
         root_step = root_step,
@@ -1119,7 +1141,7 @@ cauchy_combination <- function(ps) {
         solver_diagnostics = list(
             estimator = "zero_truncated_conditional_mark",
             positive_count = positive_count,
-            parameter_count = parameter_count,
+            parameter_count = support$parameter_count,
             X_eta = X_eta,
             beta_fit = beta_fit,
             root_polish = root_polish,
@@ -1128,7 +1150,7 @@ cauchy_combination <- function(ps) {
                 linearization$information_eigenvalues,
             information_condition =
                 linearization$information_condition,
-            effect_gradient = effect_gradient,
+            effect_gradient = contrast$gradient,
             score = linearization$score,
             information = linearization$information,
             final_root_correction = final_root_correction,
@@ -1521,16 +1543,10 @@ cauchy_combination <- function(ps) {
         logical(1)
     )
     if (any(warned)) {
-        warning(
-            sprintf(
-                paste(
-                    "%d relative-abundance fit(s) passed inference checks",
-                    "with numerical warnings; inspect",
-                    "diagnostics$warning_relative_abundance."
-                ),
-                sum(warned)
-            ),
-            call. = FALSE
+        .sacat_warn_fits(
+            taxa[warned], "RA",
+            "Inspect the numerical diagnostics for these fits.",
+            "warning_relative_abundance"
         )
     }
     result <- .sacat_abundance_correct(
@@ -1575,13 +1591,28 @@ zt_log1mexp <- function(log_x) {
 
 zt_clamp <- function(x, lower, upper) pmin(pmax(x, lower), upper)
 
+.sacat_warn_fits <- function(taxa, component, detail, field) {
+    shown <- paste(utils::head(taxa, 5L), collapse = ", ")
+    if (length(taxa) > 5L) {
+        shown <- sprintf("%s and %d more", shown, length(taxa) - 5L)
+    }
+    warning(
+        component, " fit diagnostics for ", shown, ". ", detail,
+        " See fit$diagnostics$", field, ".", call. = FALSE
+    )
+}
+
 # Reuse evaluations at identical parameter vectors.
 .sacat_exact_memoise <- function(fn, capacity = 1L) {
     if (!is.function(fn)) stop("`fn` must be a function.")
-    capacity <- .sacat_validate_positive_integer(capacity, "capacity")
-    records <- list()
+    if (!is.null(capacity)) {
+        capacity <- .sacat_validate_positive_integer(capacity, "capacity")
+    }
+    cache <- new.env(parent = emptyenv())
+    cache$records <- list()
     function(point) {
         point <- as.numeric(point)
+        records <- cache$records
         if (length(records)) {
             matched <- which(vapply(
                 records,
@@ -1591,13 +1622,14 @@ zt_clamp <- function(x, lower, upper) pmin(pmax(x, lower), upper)
             if (length(matched)) return(records[[matched[1L]]]$value)
         }
         value <- fn(point)
-        if (length(records) >= capacity) {
-            records <<- records[-seq_len(length(records) - capacity + 1L)]
+        if (!is.null(capacity) && length(records) >= capacity) {
+            records <- records[-seq_len(length(records) - capacity + 1L)]
         }
-        records[[length(records) + 1L]] <<- list(
+        records[[length(records) + 1L]] <- list(
             point = point,
             value = value
         )
+        cache$records <- records
         value
     }
 }
@@ -1619,15 +1651,12 @@ zt_difference_scheme <- function(par, step, lower, upper) {
     actual_step <- step
     central <- left_room >= step & right_room >= step
     scheme[central] <- "central"
-    for (k in which(!central)) {
-        if (right_room[k] >= left_room[k] && right_room[k] > 0) {
-            actual_step[k] <- min(step[k], 0.30 * right_room[k])
-            scheme[k] <- "forward"
-        } else if (left_room[k] > 0) {
-            actual_step[k] <- min(step[k], 0.30 * left_room[k])
-            scheme[k] <- "backward"
-        }
-    }
+    forward <- !central & right_room >= left_room & right_room > 0
+    backward <- !central & !forward & left_room > 0
+    actual_step[forward] <- pmin(step[forward], 0.30 * right_room[forward])
+    actual_step[backward] <- pmin(step[backward], 0.30 * left_room[backward])
+    scheme[forward] <- "forward"
+    scheme[backward] <- "backward"
     if (anyNA(scheme) || any(!is.finite(actual_step)) ||
         any(actual_step <= .Machine$double.eps^0.4)) {
         return(NULL)
@@ -1636,7 +1665,7 @@ zt_difference_scheme <- function(par, step, lower, upper) {
 }
 
 zt_central_derivative_matrix <- function(fn, par, lower = NULL,
-                                         upper = NULL, rel_step = 1e-04) {
+        upper = NULL, rel_step = 1e-04) {
     par <- as.numeric(par)
     if (is.null(lower)) lower <- rep(-Inf, length(par))
     if (is.null(upper)) upper <- rep(Inf, length(par))
@@ -1660,7 +1689,7 @@ zt_numeric_gradient <- function(fn, par, lower = NULL, upper = NULL,
 }
 
 zt_inference_steps <- function(par, n, lower, upper, base = 1e-04,
-                               reference_n = 120L) {
+        reference_n = 120L) {
     par <- as.numeric(par)
     lower <- as.numeric(lower)
     upper <- as.numeric(upper)
@@ -1680,7 +1709,7 @@ zt_inference_steps <- function(par, n, lower, upper, base = 1e-04,
     )
     if (is.null(stencil)) return(NULL)
     list(base = base, reference_n = reference_n, rate = rate,
-         step = stencil$step, scheme = stencil$scheme)
+        step = stencil$step, scheme = stencil$scheme)
 }
 
 zt_central_derivative_matrix_fixed <- function(
@@ -1830,7 +1859,7 @@ zt_beta_components <- function(beta, y, N, X_eta, gh) {
     log_r <- zt_log1mexp(log_h0)
     if (any(!is.finite(log_r))) return(NULL)
     list(eta = eta, sigma = sigma, log_hy = log_hy, log_h0 = log_h0,
-         log_r = log_r, r = exp(log_r))
+        log_r = log_r, r = exp(log_r))
 }
 
 zt_beta_detection_components <- function(beta, N, X_eta, gh) {
@@ -1846,7 +1875,7 @@ zt_beta_detection_components <- function(beta, N, X_eta, gh) {
     log_r <- zt_log1mexp(log_h0)
     if (any(!is.finite(log_r))) return(NULL)
     list(eta = eta, sigma = sigma, log_h0 = log_h0,
-         log_r = log_r, r = exp(log_r))
+        log_r = log_r, r = exp(log_r))
 }
 
 zt_beta_loglik_by_sample <- function(beta, y, N, X_eta, gh) {
@@ -2023,8 +2052,8 @@ zt_expand_alpha_bounds <- function(lower, upper, active) {
 }
 
 zt_polish_beta_fit <- function(fit, fn, lower, upper, gradient,
-                               maxit = 500L,
-                               gradient_tolerance = 1e-04) {
+        maxit = 500L,
+        gradient_tolerance = 1e-04) {
     gradient_size <- function(value) {
         if (!length(value) || any(!is.finite(value))) Inf else max(abs(value))
     }
@@ -2189,7 +2218,7 @@ zt_fit_beta <- function(y, N, X_eta, gh, maxit = 500L) {
     eigenvalues <- if (!is.null(hessian) && all(is.finite(hessian))) {
         tryCatch(
             eigen((hessian + t(hessian)) / 2, symmetric = TRUE,
-                  only.values = TRUE)$values,
+                only.values = TRUE)$values,
             error = function(e) NULL
         )
     } else {
@@ -2402,8 +2431,8 @@ zt_detection_state_from_components <- function(alpha, y, X_rho, comp) {
     if (any(!is.finite(structural_residual))) return(NULL)
     gamma <- structural_residual + rho
     list(rho = rho, q = exp(log_q), gamma = gamma,
-         structural_residual = structural_residual, component = comp,
-         log_q = log_q, log_zero_prob = log_zero_prob)
+        structural_residual = structural_residual, component = comp,
+        log_q = log_q, log_zero_prob = log_zero_prob)
 }
 
 zt_detection_state <- function(alpha, beta, y, N, X_rho, X_eta, gh) {
@@ -2515,7 +2544,7 @@ zt_structural_zero_limit_comparison <- function(
 }
 
 zt_fit_alpha <- function(beta, y, N, X_rho, X_eta, gh, maxit = 500L,
-                         conditional_present = NULL) {
+        conditional_present = NULL) {
     p_alpha <- ncol(X_rho)
     zero_fraction <- mean(y == 0)
     lower <- rep(-10, p_alpha)
@@ -2591,7 +2620,7 @@ zt_fit_alpha <- function(beta, y, N, X_rho, X_eta, gh, maxit = 500L,
     eigenvalues <- if (!is.null(hessian) && all(is.finite(hessian))) {
         tryCatch(
             eigen((hessian + t(hessian)) / 2, symmetric = TRUE,
-                  only.values = TRUE)$values,
+                only.values = TRUE)$values,
             error = function(e) NULL
         )
     } else {
@@ -2695,25 +2724,10 @@ zt_structural_linearization <- function(
     beta_scheme <- theta_scheme[seq_len(p_beta)]
     alpha_scheme <- theta_scheme[p_beta + seq_len(p_alpha)]
 
-    component_cache <- list()
-    beta_component <- function(b) {
-        point <- as.numeric(b)
-        if (length(component_cache)) {
-            matched <- which(vapply(
-                component_cache,
-                function(record) identical(record$point, point),
-                logical(1)
-            ))
-            if (length(matched)) {
-                return(component_cache[[matched[1L]]]$component)
-            }
-        }
-        component <- zt_beta_components(point, y, N, X_eta, gh)
-        component_cache[[length(component_cache) + 1L]] <<- list(
-            point = point, component = component
-        )
-        component
-    }
+    beta_component <- .sacat_exact_memoise(
+        function(b) zt_beta_components(b, y, N, X_eta, gh),
+        capacity = NULL
+    )
     beta_loglik <- function(b) {
         component <- beta_component(b)
         if (is.null(component)) return(rep(NA_real_, length(y)))
@@ -2843,7 +2857,7 @@ zt_structural_linearization <- function(
 }
 
 zt_strict_projection <- function(A, M, backward_tolerance = 1e-08,
-                                 condition_limit = 1e12) {
+        condition_limit = 1e12) {
     if (!is.matrix(A) || nrow(A) != ncol(A) || length(M) != nrow(A) ||
         any(!is.finite(A)) || any(!is.finite(M))) {
         return(list(ok = FALSE, reason = "stacked_projection_failed"))
@@ -3123,7 +3137,7 @@ zt_adaptive_structural_inference <- function(
     multipliers <- as.numeric(multipliers)
     if (length(multipliers) < 3L || any(!is.finite(multipliers)) ||
         any(multipliers <= 0) || is.unsorted(multipliers,
-                                             strictly = TRUE) ||
+            strictly = TRUE) ||
         length(stability_tolerance) != 1L ||
         !is.finite(stability_tolerance) || stability_tolerance <= 0 ||
         length(p_tolerance) != 1L || !is.finite(p_tolerance) ||
@@ -3197,7 +3211,7 @@ zt_adaptive_structural_inference <- function(
             lower_candidate = half_candidate,
             upper_candidate = NULL,
             selected_window = list(
-                ok = TRUE, center = 1, indices = 1:2,
+                ok = TRUE, center = 1, indices = seq_len(2L),
                 reason = "base_half_stable",
                 metrics = base_difference
             ),
@@ -3286,7 +3300,7 @@ zt_adaptive_structural_inference <- function(
     }
     preference <- match(
         vapply(windows[passing], function(window) window$center,
-               numeric(1)),
+            numeric(1)),
         preferred_centers
     )
     selected_window_index <- passing[which.min(preference)]
@@ -3321,17 +3335,7 @@ zt_adaptive_structural_inference <- function(
     )
 }
 
-zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
-                                     min_positive_samples = 3L,
-                                     derivative_base = 1e-04,
-                                     derivative_reference_n = 120L,
-                                     keep_fit = FALSE,
-                                     check_quadrature = keep_fit,
-                                     conditional_present_fit = NULL,
-                                     search_quadrature_points = 41L) {
-    y <- as.numeric(y)
-    N <- as.numeric(N)
-    g <- as.numeric(g)
+zt_structural_test_design <- function(y, N, g, z, min_positive_samples) {
     n <- length(y)
     if (length(N) != n || length(g) != n || any(!is.finite(c(y, N, g))) ||
         any(y < 0) || any(N <= 0) || any(y > N) ||
@@ -3350,35 +3354,322 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
         z_check <- as.matrix(z)
         if (!is.numeric(z_check) || nrow(z_check) != n ||
             any(!is.finite(z_check))) {
-            stop("z must be a finite numeric covariate matrix with one row per sample.")
+            stop(
+                "z must be a finite numeric covariate matrix ",
+                "with one row per sample."
+            )
         }
     }
 
     X_rho <- count_design_matrix(g = g, z = z, include_group = FALSE, n = n)
     X_eta <- count_design_matrix(g = g, z = z, include_group = TRUE, n = n)
-    n_positive <- sum(y > 0)
-    n_pos0 <- sum(y > 0 & g == 0)
-    n_pos1 <- sum(y > 0 & g == 1)
-    n_zero <- sum(y == 0)
     base_diag <- list(
-        n_positive = n_positive,
-        n_pos0 = n_pos0,
-        n_pos1 = n_pos1,
-        n_zero = n_zero
+        n_positive = sum(y > 0),
+        n_pos0 = sum(y > 0 & g == 0),
+        n_pos1 = sum(y > 0 & g == 1),
+        n_zero = sum(y == 0)
     )
-    if (n_positive < min_positive_samples) {
-        return(zt_unavailable("insufficient_positive_support", n, base_diag))
+    result <- if (base_diag$n_positive < min_positive_samples) {
+        zt_unavailable("insufficient_positive_support", n, base_diag)
+    } else if (base_diag$n_zero < 1L) {
+        zt_no_zero_test(n, base_diag)
+    } else if (qr(X_rho)$rank < ncol(X_rho) || qr(X_eta)$rank < ncol(X_eta)) {
+        zt_unavailable("model_design_rank_deficient", n, base_diag)
+    } else if (qr(X_eta[y > 0, , drop = FALSE])$rank < ncol(X_eta)) {
+        zt_unavailable("positive_part_design_rank_deficient", n, base_diag)
     }
-    if (n_zero < 1L) {
-        return(zt_no_zero_test(n, base_diag))
+    list(X_rho = X_rho, X_eta = X_eta, diagnostics = base_diag,
+        result = result)
+}
+
+zt_structural_boundary_test <- function(
+        n, base_diag, alpha_boundary, beta_fit, X_rho, X_eta, gh, keep_fit) {
+    diagnostics <- c(base_diag, list(
+        U = 0,
+        V = 0,
+        statistic = NA_real_,
+        score_z = NA_real_,
+        degenerate_null = TRUE,
+        boundary_parameter = "rho",
+        boundary_value = 0,
+        exact_boundary = TRUE,
+        intercept_alpha_C0 = alpha_boundary$C0,
+        intercept_alpha_relative_C0 = alpha_boundary$relative_C0,
+        intercept_alpha_zero_odds_sum = alpha_boundary$zero_odds_sum,
+        numerical_warnings = unique(beta_fit$numerical_warnings)
+    ))
+    if (keep_fit) {
+        diagnostics$fit <- list(
+            conditional_present = beta_fit,
+            structural_absence = list(
+                method = "exact_C0_boundary",
+                reason = "structural_absence_boundary_at_zero",
+                par = -Inf,
+                exact_boundary = alpha_boundary
+            ),
+            X_rho = X_rho,
+            X_eta = X_eta,
+            quadrature = gh
+        )
     }
-    if (qr(X_rho)$rank < ncol(X_rho) || qr(X_eta)$rank < ncol(X_eta)) {
-        return(zt_unavailable("model_design_rank_deficient", n, base_diag))
+    list(
+        p = 1,
+        tested = TRUE,
+        regular = FALSE,
+        reason = "structural_absence_boundary_at_zero",
+        gamma = rep(0, n),
+        rho = rep(0, n),
+        diagnostics = diagnostics
+    )
+}
+
+zt_structural_zero_limit_diagnostics <- function(comparison) {
+    list(
+        structural_absence_finite_nll = comparison$finite_nll,
+        structural_absence_zero_limit_nll = comparison$zero_limit_nll,
+        structural_absence_zero_limit_improvement = comparison$improvement,
+        structural_absence_objective_tolerance = comparison$tolerance
+    )
+}
+
+zt_fit_structural_absence_null <- function(
+        beta_fit, y, N, X_rho, X_eta, gh, base_diag, keep_fit) {
+    n <- length(y)
+    beta <- beta_fit$par
+    detection_component <- zt_beta_detection_components(
+        beta, N, X_eta, gh
+    )
+    intercept_only <- ncol(X_rho) == 1L &&
+        all(abs(X_rho[, 1L] - 1) <= 16 * .Machine$double.eps)
+    alpha_boundary <- if (!is.null(detection_component) && intercept_only) {
+        zt_intercept_alpha_boundary(detection_component$log_r, y)
+    } else {
+        NULL
     }
-    if (qr(X_eta[y > 0, , drop = FALSE])$rank < ncol(X_eta)) {
-        return(zt_unavailable("positive_part_design_rank_deficient", n,
-                              base_diag))
+    if (isTRUE(alpha_boundary$at_zero)) {
+        result <- zt_structural_boundary_test(
+            n, base_diag, alpha_boundary, beta_fit, X_rho, X_eta, gh, keep_fit
+        )
+        return(list(result = result))
     }
+    alpha_fit <- if (is.null(detection_component)) {
+        list(ok = FALSE, reason = "structural_absence_no_finite_fit")
+    } else {
+        zt_fit_alpha(
+            beta, y, N, X_rho, X_eta, gh,
+            conditional_present = detection_component
+        )
+    }
+    if (!isTRUE(alpha_fit$ok)) {
+        details <- if (keep_fit) {
+            c(base_diag, list(beta_fit = beta_fit, alpha_fit = alpha_fit))
+        } else {
+            base_diag
+        }
+        return(list(result = zt_unavailable(alpha_fit$reason, n, details)))
+    }
+    alpha <- alpha_fit$par
+    if (is.null(detection_component)) {
+        return(list(result = zt_unavailable(
+            "detection_state_evaluation_failed", n, base_diag
+        )))
+    }
+
+    finite_structural_nll <- zt_detection_nll_from_components(
+        alpha, y, X_rho, detection_component
+    )
+    zero_limit_comparison <- zt_structural_zero_limit_comparison(
+        finite_structural_nll, detection_component$log_r, y
+    )
+    if (isTRUE(zero_limit_comparison$dominated)) {
+        details <- c(base_diag, zt_structural_zero_limit_diagnostics(
+            zero_limit_comparison
+        ))
+        if (keep_fit) {
+            details$fit <- list(
+                conditional_present = beta_fit,
+                structural_absence = alpha_fit,
+                X_rho = X_rho,
+                X_eta = X_eta,
+                quadrature = gh
+            )
+        }
+        return(list(result = zt_unavailable(
+            "structural_absence_nonoptimal_nuisance_fit", n, details
+        )))
+    }
+    list(alpha_fit = alpha_fit, detection_component = detection_component,
+        zero_limit_comparison = zero_limit_comparison)
+}
+
+zt_structural_inference_diagnostics <- function(
+        inference, beta_fit, alpha_fit) {
+    selected <- inference$candidate
+    projection <- selected$projection
+    metrics <- inference$selected_window$metrics
+    numerical_warnings <- unique(c(
+        beta_fit$numerical_warnings,
+        alpha_fit$numerical_warnings,
+        inference$numerical_warnings,
+        if (is.finite(projection$equilibrated_condition) &&
+            projection$equilibrated_condition > 1e10) {
+            "stacked_jacobian_ill_conditioned_but_stable"
+        } else {
+            character()
+        }
+    ))
+    list(
+        U = selected$U,
+        U_raw = selected$U_raw,
+        score_z_raw = selected$score_z_raw,
+        nuisance_score_correction = selected$nuisance_score_correction,
+        standardized_nuisance_score_correction =
+            selected$nuisance_score_correction / sqrt(selected$V),
+        V = selected$V,
+        statistic = selected$statistic,
+        score_z = selected$U / sqrt(selected$V),
+        jacobian_condition = projection$condition,
+        equilibrated_jacobian_condition =
+            projection$equilibrated_condition,
+        projection_backward_error = projection$backward_error,
+        derivative_stability = metrics[c(
+            "score", "jacobian", "target_derivative", "influence"
+        )],
+        variance_stability = unname(metrics[["variance"]]),
+        adaptive_derivative_stability = metrics,
+        derivative_base_multiplier = selected$multiplier,
+        derivative_window_multipliers = vapply(
+            Filter(Negate(is.null), list(
+                inference$lower_candidate, selected, inference$upper_candidate
+            )),
+            function(candidate) candidate$multiplier,
+            numeric(1)
+        ),
+        numerical_warnings = numerical_warnings
+    )
+}
+
+zt_structural_quadrature_diagnostic <- function(
+        beta, alpha, y, N, X_rho, X_eta, gh, state, Q, check_quadrature) {
+    diagnostic <- list(
+        quadrature_checked = FALSE,
+        quadrature_check_succeeded = NA,
+        quadrature_check_error = NA_character_,
+        quadrature_comparison_Q = NA_integer_,
+        quadrature_conditional_max_abs = NA_real_,
+        quadrature_detection_max_abs = NA_real_,
+        quadrature_posterior_max_abs = NA_real_
+    )
+    fitted_sigma <- exp(beta[length(beta)])
+    should_check <- isTRUE(check_quadrature) && is.finite(fitted_sigma) &&
+        (fitted_sigma > 2 || as.integer(Q) != 1001L)
+    if (!should_check) return(diagnostic)
+
+    comparison_Q <- NA_integer_
+    quadrature_diagnostic <- tryCatch(
+        {
+            comparison_Q <- .sacat_higher_order_quadrature_points(Q)
+            high_gh <- make_structural_gh_rule(comparison_Q)
+            base_conditional <- zt_beta_loglik_by_sample(
+                beta, y, N, X_eta, gh
+            )
+            high_conditional <- zt_beta_loglik_by_sample(
+                beta, y, N, X_eta, high_gh
+            )
+            high_state <- zt_detection_state(
+                alpha, beta, y, N, X_rho, X_eta, high_gh
+            )
+            if (is.null(high_state)) {
+                stop(
+                    "The higher-order detection state ",
+                    "could not be evaluated."
+                )
+            }
+            differences <- c(
+                conditional = max(abs(base_conditional - high_conditional)),
+                detection = max(
+                    abs(state$component$r - high_state$component$r)
+                ),
+                posterior = max(abs(state$gamma - high_state$gamma))
+            )
+            if (any(!is.finite(differences))) {
+                stop(
+                    "The higher-order quadrature ",
+                    "differences are non-finite."
+                )
+            }
+            list(ok = TRUE, differences = differences,
+                error = NA_character_)
+        },
+        error = function(e) {
+            list(ok = FALSE, differences = rep(NA_real_, 3L),
+                error = conditionMessage(e))
+        }
+    )
+    diagnostic$quadrature_checked <- TRUE
+    diagnostic$quadrature_check_succeeded <- quadrature_diagnostic$ok
+    diagnostic$quadrature_check_error <- quadrature_diagnostic$error
+    diagnostic$quadrature_comparison_Q <- comparison_Q
+    diagnostic$quadrature_conditional_max_abs <-
+        unname(quadrature_diagnostic$differences[1L])
+    diagnostic$quadrature_detection_max_abs <-
+        unname(quadrature_diagnostic$differences[2L])
+    diagnostic$quadrature_posterior_max_abs <-
+        unname(quadrature_diagnostic$differences[3L])
+    diagnostic
+}
+
+zt_structural_fit_details <- function(
+        inference, beta_fit, alpha_fit, X_rho, X_eta, gh) {
+    selected <- inference$candidate
+    linearization <- selected$linearization
+    half <- inference$lower_candidate
+    upper <- inference$upper_candidate
+    list(
+        conditional_present = beta_fit,
+        structural_absence = alpha_fit,
+        stacked_jacobian = linearization$A,
+        target_derivative = linearization$M,
+        nuisance_adjustment = selected$projection$adjustment,
+        estimating_functions = linearization$psi,
+        target_score = linearization$target,
+        nuisance_score_sum = colSums(linearization$psi),
+        adjusted_score = selected$influence,
+        derivative_step = selected$step_info$step,
+        derivative_scheme = selected$step_info$scheme,
+        half_step_stacked_jacobian = half$linearization$A,
+        half_step_target_derivative = half$linearization$M,
+        half_step_nuisance_adjustment = half$projection$adjustment,
+        half_step_adjusted_score = half$influence,
+        upper_step_stacked_jacobian = upper$linearization$A,
+        upper_step_target_derivative = upper$linearization$M,
+        upper_step_nuisance_adjustment = upper$projection$adjustment,
+        upper_step_adjusted_score = upper$influence,
+        derivative_step_candidates = inference$candidate_summary,
+        derivative_step_windows = inference$windows,
+        X_rho = X_rho,
+        X_eta = X_eta,
+        quadrature = gh
+    )
+}
+
+zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
+        min_positive_samples = 3L,
+        derivative_base = 1e-04,
+        derivative_reference_n = 120L,
+        keep_fit = FALSE,
+        check_quadrature = keep_fit,
+        conditional_present_fit = NULL,
+        search_quadrature_points = 41L) {
+    y <- as.numeric(y)
+    N <- as.numeric(N)
+    g <- as.numeric(g)
+    n <- length(y)
+    design <- zt_structural_test_design(y, N, g, z, min_positive_samples)
+    if (!is.null(design$result)) return(design$result)
+    X_rho <- design$X_rho
+    X_eta <- design$X_eta
+    base_diag <- design$diagnostics
 
     gh <- make_structural_gh_rule(Q)
     if (is.null(conditional_present_fit)) {
@@ -3401,112 +3692,15 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
         }
         return(zt_unavailable(beta_fit$reason, n, details))
     }
+
+    null_fit <- zt_fit_structural_absence_null(
+        beta_fit, y, N, X_rho, X_eta, gh, base_diag, keep_fit
+    )
+    if (!is.null(null_fit$result)) return(null_fit$result)
+    alpha_fit <- null_fit$alpha_fit
+    detection_component <- null_fit$detection_component
     beta <- beta_fit$par
-    detection_component <- zt_beta_detection_components(
-        beta, N, X_eta, gh
-    )
-    intercept_only <- ncol(X_rho) == 1L &&
-        all(abs(X_rho[, 1L] - 1) <= 16 * .Machine$double.eps)
-    alpha_boundary <- if (!is.null(detection_component) && intercept_only) {
-        zt_intercept_alpha_boundary(detection_component$log_r, y)
-    } else {
-        NULL
-    }
-    if (isTRUE(alpha_boundary$at_zero)) {
-        diagnostics <- c(base_diag, list(
-            U = 0,
-            V = 0,
-            statistic = NA_real_,
-            score_z = NA_real_,
-            degenerate_null = TRUE,
-            boundary_parameter = "rho",
-            boundary_value = 0,
-            exact_boundary = TRUE,
-            intercept_alpha_C0 = alpha_boundary$C0,
-            intercept_alpha_relative_C0 = alpha_boundary$relative_C0,
-            intercept_alpha_zero_odds_sum = alpha_boundary$zero_odds_sum,
-            numerical_warnings = unique(beta_fit$numerical_warnings)
-        ))
-        if (keep_fit) {
-            diagnostics$fit <- list(
-                conditional_present = beta_fit,
-                structural_absence = list(
-                    method = "exact_C0_boundary",
-                    reason = "structural_absence_boundary_at_zero",
-                    par = -Inf,
-                    exact_boundary = alpha_boundary
-                ),
-                X_rho = X_rho,
-                X_eta = X_eta,
-                quadrature = gh
-            )
-        }
-        return(list(
-            p = 1,
-            tested = TRUE,
-            regular = FALSE,
-            reason = "structural_absence_boundary_at_zero",
-            gamma = rep(0, n),
-            rho = rep(0, n),
-            diagnostics = diagnostics
-        ))
-    }
-    alpha_fit <- if (is.null(detection_component)) {
-        list(ok = FALSE, reason = "structural_absence_no_finite_fit")
-    } else {
-        zt_fit_alpha(
-            beta, y, N, X_rho, X_eta, gh,
-            conditional_present = detection_component
-        )
-    }
-    if (!isTRUE(alpha_fit$ok)) {
-        details <- if (keep_fit) {
-            c(base_diag, list(beta_fit = beta_fit, alpha_fit = alpha_fit))
-        } else {
-            base_diag
-        }
-        return(zt_unavailable(alpha_fit$reason, n, details))
-    }
     alpha <- alpha_fit$par
-    if (is.null(detection_component)) {
-        return(zt_unavailable("detection_state_evaluation_failed", n,
-                              base_diag))
-    }
-
-    finite_structural_nll <- zt_detection_nll_from_components(
-        alpha, y, X_rho, detection_component
-    )
-    zero_limit_comparison <- zt_structural_zero_limit_comparison(
-        finite_structural_nll, detection_component$log_r, y
-    )
-    if (isTRUE(zero_limit_comparison$dominated)) {
-        details <- c(base_diag, list(
-            structural_absence_finite_nll =
-                zero_limit_comparison$finite_nll,
-            structural_absence_zero_limit_nll =
-                zero_limit_comparison$zero_limit_nll,
-            structural_absence_zero_limit_improvement =
-                zero_limit_comparison$improvement,
-            structural_absence_objective_tolerance =
-                zero_limit_comparison$tolerance
-        ))
-        if (keep_fit) {
-            details$fit <- list(
-                conditional_present = beta_fit,
-                structural_absence = alpha_fit,
-                X_rho = X_rho,
-                X_eta = X_eta,
-                quadrature = gh
-            )
-        }
-        return(zt_unavailable(
-            "structural_absence_nonoptimal_nuisance_fit", n, details
-        ))
-    }
-
-    p_beta <- length(beta)
-    p_alpha <- length(alpha)
-    p_theta <- p_beta + p_alpha
     theta <- c(beta, alpha)
     lower <- c(beta_fit$lower, alpha_fit$lower)
     upper <- c(beta_fit$upper, alpha_fit$upper)
@@ -3527,184 +3721,31 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
         }
         return(zt_unavailable(adaptive_inference$reason, n, details))
     }
-    selected_inference <- adaptive_inference$candidate
-    lower_inference <- adaptive_inference$lower_candidate
-    upper_inference <- adaptive_inference$upper_candidate
-    linearization <- selected_inference$linearization
-    projection <- selected_inference$projection
-    half_linearization <- lower_inference$linearization
-    half_projection <- lower_inference$projection
-    upper_linearization <- upper_inference$linearization
-    upper_projection <- upper_inference$projection
-    psi <- linearization$psi
-    A <- linearization$A
-    target <- linearization$target
-    M <- linearization$M
-    adjustment <- projection$adjustment
-    influence <- selected_inference$influence
-    half_influence <- lower_inference$influence
-    upper_influence <- upper_inference$influence
-    theta_step <- selected_inference$step_info$step
-    theta_scheme <- selected_inference$step_info$scheme
-    derivative_stability <- adaptive_inference$selected_window$metrics[c(
-        "score", "jacobian", "target_derivative", "influence"
-    )]
-    variance_stability <- unname(
-        adaptive_inference$selected_window$metrics[["variance"]]
-    )
-    adaptive_derivative_stability <-
-        adaptive_inference$selected_window$metrics
-    U <- selected_inference$U
-    V <- selected_inference$V
-    statistic <- selected_inference$statistic
-    p <- selected_inference$p
 
     state <- zt_detection_state_from_components(
         alpha, y, X_rho, detection_component
     )
     if (is.null(state)) {
         return(zt_unavailable("detection_state_evaluation_failed", n,
-                              base_diag))
+            base_diag))
     }
 
-    fitted_sigma <- exp(beta[length(beta)])
-    numerical_warnings <- unique(c(
-        beta_fit$numerical_warnings,
-        alpha_fit$numerical_warnings,
-        adaptive_inference$numerical_warnings,
-        if (is.finite(projection$equilibrated_condition) &&
-            projection$equilibrated_condition > 1e10) {
-            "stacked_jacobian_ill_conditioned_but_stable"
-        } else {
-            character()
-        }
-    ))
-    diagnostics <- c(base_diag, list(
-        U = U,
-        U_raw = selected_inference$U_raw,
-        score_z_raw = selected_inference$score_z_raw,
-        nuisance_score_correction =
-            selected_inference$nuisance_score_correction,
-        standardized_nuisance_score_correction =
-            selected_inference$nuisance_score_correction / sqrt(V),
-        V = V,
-        statistic = statistic,
-        score_z = U / sqrt(V),
-        jacobian_condition = projection$condition,
-        equilibrated_jacobian_condition =
-            projection$equilibrated_condition,
-        projection_backward_error = projection$backward_error,
-        derivative_stability = derivative_stability,
-        variance_stability = variance_stability,
-        adaptive_derivative_stability = adaptive_derivative_stability,
-        derivative_base_multiplier = selected_inference$multiplier,
-        derivative_window_multipliers = vapply(
-            Filter(
-                Negate(is.null),
-                list(lower_inference, selected_inference, upper_inference)
-            ),
-            function(candidate) candidate$multiplier,
-            numeric(1)
-        ),
-        numerical_warnings = numerical_warnings
-    ))
-    diagnostics$structural_absence_finite_nll <-
-        zero_limit_comparison$finite_nll
-    diagnostics$structural_absence_zero_limit_nll <-
-        zero_limit_comparison$zero_limit_nll
-    diagnostics$structural_absence_zero_limit_improvement <-
-        zero_limit_comparison$improvement
-    diagnostics$structural_absence_objective_tolerance <-
-        zero_limit_comparison$tolerance
-
-    if (isTRUE(check_quadrature) && is.finite(fitted_sigma) &&
-        (fitted_sigma > 2 || as.integer(Q) != 1001L)) {
-        comparison_Q <- NA_integer_
-        quadrature_diagnostic <- tryCatch(
-            {
-                comparison_Q <- .sacat_higher_order_quadrature_points(Q)
-                high_gh <- make_structural_gh_rule(comparison_Q)
-                base_conditional <- zt_beta_loglik_by_sample(
-                    beta, y, N, X_eta, gh
-                )
-                high_conditional <- zt_beta_loglik_by_sample(
-                    beta, y, N, X_eta, high_gh
-                )
-                high_state <- zt_detection_state(
-                    alpha, beta, y, N, X_rho, X_eta, high_gh
-                )
-                if (is.null(high_state)) {
-                    stop("The higher-order detection state could not be evaluated.")
-                }
-                differences <- c(
-                    conditional = max(abs(base_conditional - high_conditional)),
-                    detection = max(
-                        abs(state$component$r - high_state$component$r)
-                    ),
-                    posterior = max(abs(state$gamma - high_state$gamma))
-                )
-                if (any(!is.finite(differences))) {
-                    stop("The higher-order quadrature differences are non-finite.")
-                }
-                list(ok = TRUE, differences = differences,
-                     error = NA_character_)
-            },
-            error = function(e) {
-                list(ok = FALSE, differences = rep(NA_real_, 3L),
-                     error = conditionMessage(e))
-            }
+    diagnostics <- c(
+        base_diag,
+        zt_structural_inference_diagnostics(adaptive_inference, beta_fit,
+                                            alpha_fit),
+        zt_structural_zero_limit_diagnostics(null_fit$zero_limit_comparison),
+        zt_structural_quadrature_diagnostic(
+            beta, alpha, y, N, X_rho, X_eta, gh, state, Q, check_quadrature
         )
-        diagnostics$quadrature_checked <- TRUE
-        diagnostics$quadrature_check_succeeded <- quadrature_diagnostic$ok
-        diagnostics$quadrature_check_error <- quadrature_diagnostic$error
-        diagnostics$quadrature_comparison_Q <- comparison_Q
-        diagnostics$quadrature_conditional_max_abs <-
-            unname(quadrature_diagnostic$differences[1L])
-        diagnostics$quadrature_detection_max_abs <-
-            unname(quadrature_diagnostic$differences[2L])
-        diagnostics$quadrature_posterior_max_abs <-
-            unname(quadrature_diagnostic$differences[3L])
-    } else {
-        diagnostics$quadrature_checked <- FALSE
-        diagnostics$quadrature_check_succeeded <- NA
-        diagnostics$quadrature_check_error <- NA_character_
-        diagnostics$quadrature_comparison_Q <- NA_integer_
-        diagnostics$quadrature_conditional_max_abs <- NA_real_
-        diagnostics$quadrature_detection_max_abs <- NA_real_
-        diagnostics$quadrature_posterior_max_abs <- NA_real_
-    }
-
+    )
     if (keep_fit) {
-        diagnostics$fit <- list(
-            conditional_present = beta_fit,
-            structural_absence = alpha_fit,
-            stacked_jacobian = A,
-            target_derivative = M,
-            nuisance_adjustment = adjustment,
-            estimating_functions = psi,
-            target_score = target,
-            nuisance_score_sum = colSums(psi),
-            adjusted_score = influence,
-            derivative_step = theta_step,
-            derivative_scheme = theta_scheme,
-            half_step_stacked_jacobian = half_linearization$A,
-            half_step_target_derivative = half_linearization$M,
-            half_step_nuisance_adjustment = half_projection$adjustment,
-            half_step_adjusted_score = half_influence,
-            upper_step_stacked_jacobian = upper_linearization$A,
-            upper_step_target_derivative = upper_linearization$M,
-            upper_step_nuisance_adjustment = upper_projection$adjustment,
-            upper_step_adjusted_score = upper_influence,
-            derivative_step_candidates =
-                adaptive_inference$candidate_summary,
-            derivative_step_windows = adaptive_inference$windows,
-            X_rho = X_rho,
-            X_eta = X_eta,
-            quadrature = gh
+        diagnostics$fit <- zt_structural_fit_details(
+            adaptive_inference, beta_fit, alpha_fit, X_rho, X_eta, gh
         )
     }
     list(
-        p = p,
+        p = adaptive_inference$candidate$p,
         tested = TRUE,
         regular = TRUE,
         reason = "ok",
@@ -3718,17 +3759,166 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 # Public interface
 # --------------------------------------------------------------------------
 
+.sacat_initialize_workers <- function(cluster) {
+    main_package_path <- normalizePath(
+        getNamespaceInfo(asNamespace("SACAT"), "path"),
+        winslash = "/",
+        mustWork = TRUE
+    )
+    library_paths <- unique(c(dirname(main_package_path), .libPaths()))
+    initialize_worker <- function(paths) {
+        .libPaths(paths)
+        loadNamespace("SACAT")
+        list(
+            version = as.character(getNamespaceVersion("SACAT")),
+            path = normalizePath(
+                find.package("SACAT"),
+                winslash = "/",
+                mustWork = TRUE
+            )
+        )
+    }
+    environment(initialize_worker) <- baseenv()
+    tryCatch({
+        worker_information <- parallel::clusterCall(
+            cluster,
+            initialize_worker,
+            library_paths
+        )
+        main_version <- as.character(getNamespaceVersion("SACAT"))
+        if (any(vapply(
+            worker_information,
+            function(value) !identical(value$version, main_version),
+            logical(1)
+        ))) {
+            stop(sprintf(
+                "Parallel workers loaded a different SACAT version than %s.",
+                main_version
+            ))
+        }
+        if (any(vapply(
+            worker_information,
+            function(value) !identical(value$path, main_package_path),
+            logical(1)
+        ))) {
+            stop(
+                "Parallel workers loaded SACAT from a different installation."
+            )
+        }
+        invisible(worker_information)
+    },
+        error = function(e) {
+            stop(
+                sprintf(
+                    "Could not initialize parallel workers: %s",
+                    conditionMessage(e)
+                ),
+                call. = FALSE
+            )
+        }
+    )
+}
+
+.sacat_fit_components <- function(
+        Y, N, g, z, retained, run_structural, run_abundance,
+        min_positive_samples, min_reference_taxa, structural_quadrature_points,
+        abundance_quadrature_points, keep_component_details, full_output,
+        verbose, cluster) {
+    J <- ncol(Y)
+    structural <- NULL
+    if (run_structural) {
+        structural <- list(
+            p = rep(NA_real_, J),
+            formed = rep(FALSE, J),
+            regular = rep(FALSE, J),
+            reason = rep("insufficient_positive_support", J),
+            score_z = rep(NA_real_, J),
+            warning = rep("", J),
+            diagnostics = NULL
+        )
+    }
+
+    abundance <- NULL
+    if (run_abundance) {
+        abundance <- list(
+            p = rep(NA_real_, J),
+            formed = rep(FALSE, J),
+            reason = rep("insufficient_positive_support", J),
+            estimate = rep(NA_real_, J),
+            se = rep(NA_real_, J),
+            z = rep(NA_real_, J),
+            warning = rep("", J),
+            diagnostics = NULL
+        )
+    }
+
+    if (any(retained)) {
+        Y_retained <- Y[, retained, drop = FALSE]
+        .sacat_progress(
+            verbose, "Conditional-present fit: shared five-start search."
+        )
+        conditional_present_fits <- .sacat_conditional_present_fits(
+            Y_retained, N, g, z,
+            quadrature_points = abundance_quadrature_points,
+            fit_all_positive = run_abundance,
+            cluster = cluster
+        )
+
+        if (run_structural) {
+            structural_retained <- .sacat_structural_arm(
+                Y_retained, N, g, z, keep_component_details,
+                min_positive_samples = min_positive_samples,
+                quadrature_points = structural_quadrature_points,
+                cluster = cluster,
+                verbose = verbose,
+                check_quadrature = full_output,
+                conditional_present_fits = conditional_present_fits,
+                search_quadrature_points = abundance_quadrature_points
+            )
+            structural$p[retained] <- structural_retained$p
+            structural$formed[retained] <- structural_retained$formed
+            structural$regular[retained] <- structural_retained$regular
+            structural$reason[retained] <- structural_retained$reason
+            structural$score_z[retained] <- structural_retained$score_z
+            structural$warning[retained] <- structural_retained$warning
+            structural$diagnostics <- structural_retained$diagnostics
+        }
+
+        if (run_abundance) {
+            abundance_retained <- .sacat_abundance_arm(
+                Y_retained, N, g, z, keep_component_details,
+                min_positive_samples = min_positive_samples,
+                min_reference_taxa = min_reference_taxa,
+                quadrature_points = abundance_quadrature_points,
+                cluster = cluster,
+                verbose = verbose,
+                check_quadrature = full_output,
+                conditional_present_fits = conditional_present_fits
+            )
+            abundance$p[retained] <- abundance_retained$p
+            abundance$formed[retained] <- abundance_retained$formed
+            abundance$reason[retained] <- abundance_retained$reason
+            abundance$estimate[retained] <- abundance_retained$estimate
+            abundance$se[retained] <- abundance_retained$se
+            abundance$z[retained] <- abundance_retained$z
+            abundance$warning[retained] <- abundance_retained$warning
+            abundance$diagnostics <- abundance_retained$diagnostics
+        }
+    }
+    list(structural = structural, abundance = abundance)
+}
+
 .sacat_encode_group <- function(group, reference, n) {
     if (length(group) != n || anyNA(group)) {
         stop("`group` must have one non-missing value per sample.",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (is.factor(group)) {
         value <- droplevels(group)
         level_values <- levels(value)
         if (length(level_values) != 2L) {
             stop("`group` must have exactly two observed levels.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         key <- as.character(value)
         if (is.null(reference)) reference_key <- level_values[1L]
@@ -3748,14 +3938,16 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
         observed <- sort(unique(value))
         if (length(observed) != 2L) {
             stop("`group` must have exactly two observed values.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         key <- as.character(value)
         level_values <- as.character(observed)
         if (is.null(reference)) {
             if (!identical(observed, c(0, 1))) {
-                stop("Supply `reference` when numeric `group` is not coded 0/1.",
-                     call. = FALSE)
+                stop(
+                    "Supply `reference` when numeric `group` is not coded 0/1.",
+                    call. = FALSE
+                )
             }
             reference_key <- "0"
         }
@@ -3764,20 +3956,20 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
         level_values <- unique(key)
         if (length(level_values) != 2L) {
             stop("`group` must have exactly two observed values.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         if (is.null(reference)) {
             stop("Supply `reference` for a character `group`.",
-                 call. = FALSE)
+                call. = FALSE)
         }
     } else {
         stop("`group` must be a factor, character, logical, or numeric vector.",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (!is.null(reference)) {
         if (length(reference) != 1L || is.na(reference)) {
             stop("`reference` must be one non-missing group value.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         reference_key <- as.character(reference)
     }
@@ -3798,15 +3990,15 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 .sacat_validate_design <- function(g, z) {
     n <- length(g)
     restricted <- count_design_matrix(g = g, z = z, include_group = FALSE,
-                                      n = n)
+        n = n)
     full <- count_design_matrix(g = g, z = z, include_group = TRUE, n = n)
     if (qr(restricted)$rank < ncol(restricted)) {
         stop("The restricted covariate design is rank deficient.",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (qr(full)$rank < ncol(full)) {
         stop("The group-adjusted covariate design is rank deficient.",
-             call. = FALSE)
+            call. = FALSE)
     }
     invisible(NULL)
 }
@@ -3903,17 +4095,17 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
     )
     warning_taxa <- formed & nzchar(numerical_warning)
     if (any(warning_taxa)) {
-        warning(
-            sprintf(
-                paste(
-                    "Structural-absence inference returned with numerical",
-                    "warnings for %d taxon/taxa; inspect",
-                    "diagnostics$warning_structural_absence."
-                ),
-                sum(warning_taxa)
-            ),
-            call. = FALSE
+        flagged <- names(fits)[warning_taxa]
+        weak_information <- all(
+            numerical_warning[warning_taxa] ==
+                "structural_absence_information_ill_conditioned"
         )
+        detail <- if (weak_information) {
+            "The data weakly distinguish some fitted absence parameters."
+        } else {
+            "Inspect the numerical diagnostics for these fits."
+        }
+        .sacat_warn_fits(flagged, "SA", detail, "warning_structural_absence")
     }
     result <- list(
         p = p,
@@ -4055,8 +4247,8 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 #' @param workers Number of parallel worker processes. The default `1L` runs
 #'   sequentially. Values above one use an ordered, cross-platform PSOCK
 #'   cluster and do not change the taxon order.
-#' @param verbose Logical. If `TRUE`, report arm-level start and completion
-#'   messages.
+#' @param verbose Logical. Show fitting progress. Defaults to `TRUE` in
+#'   interactive R sessions and `FALSE` in scripts.
 #' @param abundance_quadrature_points Number of Gauss-Hermite nodes used by the
 #'   shared five-start conditional-present search and by subsequent
 #'   relative-abundance refinement and inference. When the structural component
@@ -4065,9 +4257,9 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 #'   use the same log-domain rule as the structural arm. With
 #'   `full_output = TRUE`, nondefault rules and fitted latent-scale standard
 #'   deviations above two trigger a fixed-fit higher-order comparison.
-#' @param store_plot_data Logical. If `TRUE`, retain observed positive abundances,
-#'   groupwise detection and estimated zero-source shares, and standardized
-#'   fitted abundance summaries used by `plot.sacat()`. This option
+#' @param store_plot_data Logical. If `TRUE`, retain observed positive
+#'   abundances, groupwise detection and estimated zero-source shares, and
+#'   standardized fitted abundance summaries used by `plot.sacat()`. This option
 #'   requires `component = "all"`. Structural companion summaries reuse the
 #'   configured worker pool. Higher-order quadrature comparisons remain
 #'   controlled by `full_output`. This setting only controls the stored plotting
@@ -4075,9 +4267,12 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 #'
 #' @return An object of class `sacat` with elements:
 #'   \describe{
-#'     \item{results}{A taxon-level table for the requested analyses. Adjusted
-#'       p-values use the `p_adj_` prefix and the method recorded in
-#'       `settings$p_adjust_method`.}
+#'     \item{results}{A table with one row per taxon. The adjusted p-values
+#'       for the structural-absence, relative-abundance, and omnibus tests
+#'       are `p_adj_structural_absence`, `p_adj_relative_abundance`, and
+#'       `p_adj_omnibus`, respectively. The corresponding raw p-values are
+#'       `p_structural_absence`, `p_relative_abundance`, and `p_omnibus`.
+#'       The adjustment method is recorded in `settings$p_adjust_method`.}
 #'     \item{diagnostics}{Taxon retention, support counts, component-formation
 #'       status and reason codes, and numerical warnings.}
 #'     \item{settings}{The fitted contrast and analysis settings.}
@@ -4088,227 +4283,46 @@ zt_count_structural_test <- function(y, N, g, z = NULL, Q = 1001L,
 #'   }
 #'
 #' @examples
-#' data("gems_microbiome")
+#' data("hmp_oral")
+#' counts <- SummarizedExperiment::assay(hmp_oral, "counts")
+#' samples <- as.data.frame(SummarizedExperiment::colData(hmp_oral))
 #' fit <- sacat(
-#'     counts = SummarizedExperiment::assay(gems_microbiome, "counts"),
-#'     metadata = as.data.frame(SummarizedExperiment::colData(gems_microbiome)),
-#'     formula = ~ country + group,
-#'     group = "group", reference = "Infant", library_size = "reads",
-#'     store_plot_data = TRUE
+#'     counts[c("Eikenella", "Actinobacillus", "Megasphaera"), ], samples,
+#'     ~ site, group = "site",
+#'     reference = "Buccal Mucosa", library_size = "reads",
+#'     component = "structural_absence"
 #' )
-#' genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
-#' fit$results[match(genera, fit$results$taxon),
-#'             c("taxon", "p_adj_structural_absence", "p_adj_relative_abundance",
-#'               "p_adj_omnibus")]
+#' fit$results[, c("taxon", "p_structural_absence")]
 #'
 #' @export
 sacat <- function(counts, metadata, formula, group, library_size,
-                  taxa_are_rows = TRUE, reference = NULL,
-                  p_adjust_method = "BH",
-                  component = c("all", "structural_absence",
-                                "relative_abundance"),
-                  full_output = FALSE,
-                  min_positive_samples = 3L,
-                  min_reference_taxa = 4L,
-                  structural_quadrature_points = 1001L,
-                  workers = 1L,
-                  verbose = FALSE,
-                  abundance_quadrature_points = 41L,
-                  store_plot_data = FALSE) {
+        taxa_are_rows = TRUE, reference = NULL,
+        p_adjust_method = "BH",
+        component = c("all", "structural_absence",
+            "relative_abundance"),
+        full_output = FALSE,
+        min_positive_samples = 3L,
+        min_reference_taxa = 4L,
+        structural_quadrature_points = 1001L,
+        workers = 1L,
+        verbose = interactive(),
+        abundance_quadrature_points = 41L,
+        store_plot_data = FALSE) {
     call <- match.call()
     component <- match.arg(component)
-    raw_counts <- as.matrix(counts)
-    if (length(dim(raw_counts)) != 2L || !is.numeric(raw_counts) ||
-        nrow(raw_counts) < 2L || ncol(raw_counts) < 2L) {
-        stop("`counts` must be a numeric matrix or data frame with at least two rows and columns.",
-             call. = FALSE)
-    }
-    if (any(!is.finite(raw_counts)) || any(raw_counts < 0) ||
-        any(abs(raw_counts - round(raw_counts)) > 1e-8)) {
-        stop("`counts` must contain finite, non-negative integer counts.",
-             call. = FALSE)
-    }
-    if (length(taxa_are_rows) != 1L || is.na(taxa_are_rows) ||
-        !is.logical(taxa_are_rows)) {
-        stop("`taxa_are_rows` must be TRUE or FALSE.", call. = FALSE)
-    }
-    if (isTRUE(taxa_are_rows)) {
-        taxa <- rownames(raw_counts)
-        samples <- colnames(raw_counts)
-        Y <- t(raw_counts)
-    } else {
-        taxa <- colnames(raw_counts)
-        samples <- rownames(raw_counts)
-        Y <- raw_counts
-    }
-    if (is.null(taxa) || anyNA(taxa) || any(!nzchar(taxa)) ||
-        anyDuplicated(taxa)) {
-        stop("Taxon names must be unique and non-empty.", call. = FALSE)
-    }
-    if (is.null(samples) || anyNA(samples) || any(!nzchar(samples)) ||
-        anyDuplicated(samples)) {
-        stop("Sample names in `counts` must be unique and non-empty.",
-             call. = FALSE)
-    }
-    colnames(Y) <- taxa
-    rownames(Y) <- samples
-    if (!is.data.frame(metadata)) metadata <- as.data.frame(metadata)
-    metadata_columns <- colnames(metadata)
-    if (is.null(metadata_columns) || anyNA(metadata_columns) ||
-        any(!nzchar(metadata_columns)) || anyDuplicated(metadata_columns)) {
-        stop("`metadata` column names must be unique and non-empty.",
-             call. = FALSE)
-    }
-    metadata_names <- rownames(metadata)
-    if (is.null(metadata_names) || anyNA(metadata_names) ||
-        any(!nzchar(metadata_names)) || anyDuplicated(metadata_names)) {
-        stop("`metadata` must have unique, non-empty sample row names.",
-             call. = FALSE)
-    }
-    missing_metadata <- setdiff(samples, metadata_names)
-    if (length(missing_metadata)) {
-        shown <- paste(
-            missing_metadata[seq_len(min(5L, length(missing_metadata)))],
-            collapse = ", "
-        )
-        stop(sprintf("Metadata are missing for count samples: %s%s",
-                     shown,
-                     if (length(missing_metadata) > 5L) ", ..." else ""),
-             call. = FALSE)
-    }
-    extra_metadata <- setdiff(metadata_names, samples)
-    if (length(extra_metadata)) {
-        warning(
-            sprintf("Ignoring %d metadata row(s) not present in `counts`.",
-                    length(extra_metadata)),
-            call. = FALSE
-        )
-    }
-    metadata <- metadata[samples, , drop = FALSE]
-    if (!inherits(formula, "formula") || length(formula) != 2L) {
-        stop("`formula` must be a one-sided formula.", call. = FALSE)
-    }
-    if (length(group) != 1L || is.na(group) || !is.character(group) ||
-        !(group %in% colnames(metadata))) {
-        stop("`group` must name one column of `metadata`.", call. = FALSE)
-    }
-    if (grepl("\\|", paste(deparse(formula), collapse = ""))) {
-        stop("Random-effect terms are not supported.", call. = FALSE)
-    }
-    terms_object <- stats::terms(formula, data = metadata)
-    if (length(attr(terms_object, "offset"))) {
-        stop("Offset terms are not supported in `formula`.", call. = FALSE)
-    }
-    missing_formula_variables <- setdiff(
-        all.vars(terms_object), colnames(metadata)
-    )
-    if (length(missing_formula_variables)) {
-        stop(
-            sprintf(
-                "Every variable in `formula` must be a column of `metadata`; missing: %s.",
-                paste(missing_formula_variables, collapse = ", ")
-            ),
-            call. = FALSE
-        )
-    }
-    if (!identical(as.integer(attr(terms_object, "intercept")), 1L)) {
-        stop("`formula` must retain its intercept.", call. = FALSE)
-    }
-    term_labels <- attr(terms_object, "term.labels")
-    factor_map <- attr(terms_object, "factors")
-    unquote_name <- function(x) sub("^`(.*)`$", "\\1", x)
-    group_rows <- which(unquote_name(rownames(factor_map)) == group)
-    group_terms <- if (length(group_rows) == 1L) {
-        which(factor_map[group_rows, ] != 0)
-    } else {
-        integer()
-    }
-    main_group_terms <- group_terms[
-        colSums(factor_map[, group_terms, drop = FALSE] != 0) == 1L &
-            unquote_name(term_labels[group_terms]) == group
-    ]
-    if (length(main_group_terms) != 1L) {
-        stop("`formula` must contain `group` as one additive main effect.",
-             call. = FALSE)
-    }
-    if (length(setdiff(group_terms, main_group_terms))) {
-        stop("Interactions involving `group` are not supported.",
-             call. = FALSE)
-    }
-    model_frame <- tryCatch(
-        stats::model.frame(
-            terms_object, data = metadata, na.action = stats::na.fail,
-            drop.unused.levels = TRUE
-        ),
-        error = function(e) {
-            stop(sprintf("Could not construct the model from `metadata`: %s",
-                         conditionMessage(e)), call. = FALSE)
-        }
-    )
-    model_matrix <- stats::model.matrix(terms_object, data = model_frame)
-    assignment <- attr(model_matrix, "assign")
-    group_term <- main_group_terms
-    z <- model_matrix[
-        , !(assignment %in% c(0L, group_term)), drop = FALSE
-    ]
-    if (!ncol(z)) z <- NULL
-    if (!is.null(z) && any(!is.finite(z))) {
-        stop("The covariate model matrix contains non-finite values.",
-             call. = FALSE)
-    }
+    Y <- .sacat_count_matrix(counts, taxa_are_rows)
+    taxa <- colnames(Y)
+    metadata <- .sacat_align_metadata(metadata, rownames(Y))
+    z <- .sacat_covariate_matrix(formula, group, metadata)
     group_info <- .sacat_encode_group(metadata[[group]], reference, nrow(Y))
     g <- group_info$g
     .sacat_validate_design(g, z)
-    if (is.character(library_size)) {
-        if (length(library_size) != 1L ||
-            !(library_size %in% colnames(metadata))) {
-            stop("Character `library_size` must name one metadata column.",
-                 call. = FALSE)
-        }
-        depth_column <- metadata[[library_size]]
-        if (!is.numeric(depth_column) || is.factor(depth_column) ||
-            is.logical(depth_column) || inherits(depth_column, "Date") ||
-            !is.null(dim(depth_column))) {
-            stop("The metadata column named by `library_size` must be a numeric vector.",
-                 call. = FALSE)
-        }
-        N <- as.numeric(depth_column)
-        library_size_source <- paste0("metadata$", library_size)
-    } else {
-        if (!is.numeric(library_size) || is.factor(library_size) ||
-            is.logical(library_size) || inherits(library_size, "Date") ||
-            !is.null(dim(library_size))) {
-            stop("Numeric `library_size` must be a vector named by sample.",
-                 call. = FALSE)
-        }
-        depth_names <- names(library_size)
-        if (is.null(depth_names) ||
-            length(depth_names) != length(library_size) ||
-            anyNA(depth_names) || any(!nzchar(depth_names)) ||
-            anyDuplicated(depth_names)) {
-            stop("Numeric `library_size` must have unique, non-empty sample names.",
-                 call. = FALSE)
-        }
-        if (!all(samples %in% depth_names)) {
-            stop("Named `library_size` is missing count samples.",
-                 call. = FALSE)
-        }
-        N <- as.numeric(library_size[samples])
-        library_size_source <- "numeric vector"
-    }
-    if (length(N) != nrow(Y) || any(!is.finite(N)) || any(N <= 0) ||
-        any(abs(N - round(N)) > 1e-8)) {
-        stop("`library_size` must provide one finite, positive integer per sample.",
-             call. = FALSE)
-    }
-    if (any(N < rowSums(Y))) {
-        stop("`library_size` cannot be smaller than the corresponding count total.",
-             call. = FALSE)
-    }
+    depths <- .sacat_library_depths(library_size, metadata, Y)
+    N <- depths$values
     if (length(p_adjust_method) != 1L || is.na(p_adjust_method) ||
         !(p_adjust_method %in% stats::p.adjust.methods)) {
         stop("`p_adjust_method` must be one of `stats::p.adjust.methods`.",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (length(full_output) != 1L || is.na(full_output) ||
         !is.logical(full_output)) {
@@ -4349,10 +4363,8 @@ sacat <- function(counts, metadata, formula, group, library_size,
     }
     run_structural <- component %in% c("all", "structural_absence")
     run_abundance <- component %in% c("all", "relative_abundance")
-    run_omnibus <- identical(component, "all")
     keep_component_details <- full_output || store_plot_data
 
-    J <- ncol(Y)
     retained <- colSums(Y > 0) >= min_positive_samples
     retained_count <- sum(retained)
     worker_count <- if (retained_count) {
@@ -4378,274 +4390,23 @@ sacat <- function(counts, metadata, formula, group, library_size,
             try(parallel::stopCluster(cluster), silent = TRUE),
             add = TRUE
         )
-        main_package_path <- normalizePath(
-            getNamespaceInfo(asNamespace("SACAT"), "path"),
-            winslash = "/",
-            mustWork = TRUE
-        )
-        library_paths <- unique(c(dirname(main_package_path), .libPaths()))
-        initialize_worker <- function(paths) {
-            .libPaths(paths)
-            loadNamespace("SACAT")
-            list(
-                version = as.character(getNamespaceVersion("SACAT")),
-                path = normalizePath(
-                    find.package("SACAT"),
-                    winslash = "/",
-                    mustWork = TRUE
-                )
-            )
-        }
-        environment(initialize_worker) <- baseenv()
-        tryCatch({
-            worker_information <- parallel::clusterCall(
-                cluster,
-                initialize_worker,
-                library_paths
-            )
-            main_version <- as.character(getNamespaceVersion("SACAT"))
-            if (any(vapply(
-                worker_information,
-                function(value) !identical(value$version, main_version),
-                logical(1)
-            ))) {
-                stop(sprintf(
-                    "Parallel workers loaded a different SACAT version than %s.",
-                    main_version
-                ))
-            }
-            if (any(vapply(
-                worker_information,
-                function(value) !identical(value$path, main_package_path),
-                logical(1)
-            ))) {
-                stop(
-                    "Parallel workers loaded SACAT from a different installation."
-                )
-            }
-            invisible(worker_information)
-        },
-            error = function(e) {
-                stop(
-                    sprintf(
-                        "Could not initialize parallel workers: %s",
-                        conditionMessage(e)
-                    ),
-                    call. = FALSE
-                )
-            }
-        )
+        .sacat_initialize_workers(cluster)
     }
 
-    structural <- NULL
-    if (run_structural) {
-        structural <- list(
-            p = rep(NA_real_, J),
-            formed = rep(FALSE, J),
-            regular = rep(FALSE, J),
-            reason = rep("insufficient_positive_support", J),
-            score_z = rep(NA_real_, J),
-            warning = rep("", J),
-            diagnostics = NULL
-        )
-    }
-
-    abundance <- NULL
-    if (run_abundance) {
-        abundance <- list(
-            p = rep(NA_real_, J),
-            formed = rep(FALSE, J),
-            reason = rep("insufficient_positive_support", J),
-            estimate = rep(NA_real_, J),
-            se = rep(NA_real_, J),
-            z = rep(NA_real_, J),
-            warning = rep("", J),
-            diagnostics = NULL
-        )
-    }
-
-    if (any(retained)) {
-        Y_retained <- Y[, retained, drop = FALSE]
-        .sacat_progress(verbose, "Conditional-present fit: shared five-start search.")
-        conditional_present_fits <- .sacat_conditional_present_fits(
-            Y_retained, N, g, z,
-            quadrature_points = abundance_quadrature_points,
-            fit_all_positive = run_abundance,
-            cluster = cluster
-        )
-
-        if (run_structural) {
-            structural_retained <- .sacat_structural_arm(
-                Y_retained, N, g, z, keep_component_details,
-                min_positive_samples = min_positive_samples,
-                quadrature_points = structural_quadrature_points,
-                cluster = cluster,
-                verbose = verbose,
-                check_quadrature = full_output,
-                conditional_present_fits = conditional_present_fits,
-                search_quadrature_points = abundance_quadrature_points
-            )
-            structural$p[retained] <- structural_retained$p
-            structural$formed[retained] <- structural_retained$formed
-            structural$regular[retained] <- structural_retained$regular
-            structural$reason[retained] <- structural_retained$reason
-            structural$score_z[retained] <- structural_retained$score_z
-            structural$warning[retained] <- structural_retained$warning
-            structural$diagnostics <- structural_retained$diagnostics
-        }
-
-        if (run_abundance) {
-            abundance_retained <- .sacat_abundance_arm(
-                Y_retained, N, g, z, keep_component_details,
-                min_positive_samples = min_positive_samples,
-                min_reference_taxa = min_reference_taxa,
-                quadrature_points = abundance_quadrature_points,
-                cluster = cluster,
-                verbose = verbose,
-                check_quadrature = full_output,
-                conditional_present_fits = conditional_present_fits
-            )
-            abundance$p[retained] <- abundance_retained$p
-            abundance$formed[retained] <- abundance_retained$formed
-            abundance$reason[retained] <- abundance_retained$reason
-            abundance$estimate[retained] <- abundance_retained$estimate
-            abundance$se[retained] <- abundance_retained$se
-            abundance$z[retained] <- abundance_retained$z
-            abundance$warning[retained] <- abundance_retained$warning
-            abundance$diagnostics <- abundance_retained$diagnostics
-        }
-    }
-
-    adjust_family <- function(p_values) {
-        adjusted <- rep(NA_real_, J)
-        family <- retained & is.finite(p_values)
-        if (any(family)) {
-            adjusted[family] <- stats::p.adjust(
-                p_values[family], method = p_adjust_method
-            )
-        }
-        adjusted
-    }
-
-    results <- data.frame(
-        taxon = taxa,
-        retained = retained,
-        row.names = taxa,
-        stringsAsFactors = FALSE,
-        check.names = FALSE
+    fits <- .sacat_fit_components(
+        Y, N, g, z, retained, run_structural, run_abundance,
+        min_positive_samples, min_reference_taxa, structural_quadrature_points,
+        abundance_quadrature_points, keep_component_details, full_output,
+        verbose, cluster
     )
-
-    if (run_omnibus) {
-        p_omnibus <- rep(NA_real_, J)
-        p_omnibus_cauchy <- rep(NA_real_, J)
-        retained_index <- which(retained)
-        if (length(retained_index)) {
-            p_omnibus[retained_index] <- pmin(
-                1,
-                2 * pmin(
-                    structural$p[retained_index],
-                    abundance$p[retained_index]
-                )
-            )
-            p_omnibus_cauchy[retained_index] <- vapply(
-                retained_index,
-                function(j) {
-                    component_p <- numeric()
-                    if (structural$regular[j]) {
-                        component_p <- c(component_p, structural$p[j])
-                    }
-                    if (abundance$formed[j]) {
-                        component_p <- c(component_p, abundance$p[j])
-                    }
-                    if (!length(component_p)) {
-                        1
-                    } else if (length(component_p) == 1L) {
-                        component_p
-                    } else {
-                        cauchy_combination(component_p)
-                    }
-                },
-                numeric(1)
-            )
-        }
-        components_used <- rep("not_retained", J)
-        components_used[retained] <- ifelse(
-            structural$formed[retained] & abundance$formed[retained],
-            "both",
-            ifelse(
-                structural$formed[retained],
-                "structural_absence",
-                ifelse(
-                    abundance$formed[retained],
-                    "relative_abundance",
-                    "none"
-                )
-            )
-        )
-        components_used_cauchy <- rep("not_retained", J)
-        components_used_cauchy[retained] <- ifelse(
-            structural$regular[retained] & abundance$formed[retained],
-            "both",
-            ifelse(
-                structural$regular[retained],
-                "structural_absence",
-                ifelse(
-                    abundance$formed[retained],
-                    "relative_abundance",
-                    "none"
-                )
-            )
-        )
-        results$p_omnibus <- p_omnibus
-        results$p_adj_omnibus <- adjust_family(p_omnibus)
-        results$p_omnibus_cauchy <- p_omnibus_cauchy
-        results$p_adj_omnibus_cauchy <- adjust_family(p_omnibus_cauchy)
-        results$components_used <- components_used
-        results$components_used_cauchy <- components_used_cauchy
-    }
-
-    if (run_structural) {
-        results$p_structural_absence <- structural$p
-        results$p_adj_structural_absence <- adjust_family(structural$p)
-        results$z_structural_absence <- structural$score_z
-    }
-
-    if (run_abundance) {
-        results$p_relative_abundance <- abundance$p
-        results$p_adj_relative_abundance <- adjust_family(abundance$p)
-        results$estimate_relative_abundance <- abundance$estimate
-        results$se_relative_abundance <- abundance$se
-        results$z_relative_abundance <- abundance$z
-    }
-
-    diagnostics <- data.frame(
-        taxon = taxa,
-        retained = retained,
-        n_positive_reference = colSums(Y[g == 0, , drop = FALSE] > 0),
-        n_positive_comparison = colSums(Y[g == 1, , drop = FALSE] > 0),
-        n_zero = colSums(Y == 0),
-        row.names = taxa,
-        stringsAsFactors = FALSE,
-        check.names = FALSE
+    structural <- fits$structural
+    abundance <- fits$abundance
+    results <- .sacat_result_table(
+        taxa, retained, structural, abundance, p_adjust_method
     )
-    if (run_structural) {
-        diagnostics$formed_structural_absence <- structural$formed
-        diagnostics$regular_structural_absence <- structural$regular
-        diagnostics$nonregular_structural_absence <-
-            structural$formed & !structural$regular
-        diagnostics$reason_structural_absence <- structural$reason
-        diagnostics$warning_structural_absence <- structural$warning
-    }
-    if (run_abundance) {
-        diagnostics$formed_relative_abundance <- abundance$formed
-        diagnostics$reason_relative_abundance <- abundance$reason
-        diagnostics$warning_relative_abundance <- abundance$warning
-    }
-    if (run_omnibus) {
-        diagnostics$formed_omnibus <-
-            structural$formed | abundance$formed
-    }
-
+    diagnostics <- .sacat_result_diagnostics(
+        Y, g, retained, structural, abundance
+    )
     settings <- list(
         formula = formula,
         group = group,
@@ -4657,7 +4418,7 @@ sacat <- function(counts, metadata, formula, group, library_size,
         n_taxa = ncol(Y),
         n_taxa_retained = sum(retained),
         taxa_are_rows = isTRUE(taxa_are_rows),
-        library_size_source = library_size_source,
+        library_size_source = depths$source,
         p_adjust_method = p_adjust_method,
         component = component,
         conditional_present_search_starts = 5L,
@@ -4667,40 +4428,9 @@ sacat <- function(counts, metadata, formula, group, library_size,
         workers_requested = workers,
         workers_used = worker_count
     )
-    if (run_structural) {
-        settings$structural_method <- paste(
-            "two-stage zero-truncated/detection stacked estimating-function",
-            "test with nuisance orthogonalization and adaptive",
-            "Gauss-Hermite quadrature"
-        )
-        settings$structural_quadrature_Q <- structural_quadrature_points
-        settings$structural_derivative_base <- 1e-4
-        settings$structural_derivative_reference_n <- 120L
-    }
-    if (run_abundance) {
-        settings$relative_abundance_method <- paste(
-            "zero-truncated conditional-mark estimation of the",
-            "depth-aware present-conditional mean-log-relative-abundance",
-            "with target-excluded robust compositional correction"
-        )
-        settings$abundance_quadrature_Q <- abundance_quadrature_points
-        settings$abundance_derivative_base <- 1e-4
-        settings$abundance_derivative_reference_n <- 120L
-        settings$abundance_score_tolerance <- 1e-8
-        settings$abundance_jacobian_condition_limit <- 1e12
-        settings$abundance_variance <- "centered HC0 sandwich"
-        settings$abundance_test <- "sandwich-adjusted profile likelihood ratio"
-        settings$abundance_reference_distribution <-
-            "chi-squared with one degree of freedom"
-        settings$abundance_reference_method <- paste(
-            "target-excluded least-trimmed-squares-initialized",
-            "Gaussian kernel mode"
-        )
-    }
-    if (run_omnibus) {
-        settings$omnibus <- "Bonferroni minimum-p"
-        settings$sensitivity_omnibus <- "equal-weight Cauchy combination"
-    }
+    settings <- .sacat_method_settings(
+        settings, structural_quadrature_points, abundance_quadrature_points
+    )
 
     object <- list(
         results = results,
@@ -4737,8 +4467,20 @@ sacat <- function(counts, metadata, formula, group, library_size,
     object
 }
 
+#' Summarize a SACAT fit or extract its results
+#'
+#' `print()` summarizes the fitted contrast, available tests, and discoveries.
+#' `as.data.frame()` returns the taxon-level results table. See [sacat()] for
+#' the result columns and [plot.sacat()] for an association profile.
+#'
+#' @param x A fitted object returned by [sacat()] or [sacat_se()].
+#' @param ... Additional arguments passed to [base::as.data.frame()] by the
+#'   data-frame method. The print method ignores additional arguments.
+#' @param row.names,optional Arguments passed to [base::as.data.frame()].
+#' @return `print()` returns the fit invisibly. `as.data.frame()` returns a
+#'   data frame with one row per taxon.
+#' @name sacat-methods
 #' @export
-#' @noRd
 print.sacat <- function(x, ...) {
     contrast <- x$settings$contrast
     retained_n <- sum(x$diagnostics$retained)
@@ -4750,20 +4492,19 @@ print.sacat <- function(x, ...) {
         paste0(x$settings$p_adjust_method, "-adjusted p")
     }
 
-    cat(
-        "SACAT fit\n",
+    lines <- c(
+        "SACAT fit",
         sprintf(
-            "  Samples: %d; taxa: %d; retained taxa: %d\n",
+            "  Samples: %d; taxa: %d; retained taxa: %d",
             x$settings$n_samples,
             x$settings$n_taxa,
             retained_n
         ),
         sprintf(
-            "  Contrast: %s - %s\n",
+            "  Contrast: %s - %s",
             unname(contrast["comparison"]),
             unname(contrast["reference"])
-        ),
-        sep = ""
+        )
     )
 
     if ("formed_structural_absence" %in% names(x$diagnostics)) {
@@ -4777,16 +4518,15 @@ print.sacat <- function(x, ...) {
             x$results$p_adj_structural_absence <= 0.05,
             na.rm = TRUE
         )
-        cat(
-            sprintf("  Structural results returned: %d/%d\n",
+        lines <- c(lines,
+            sprintf("  Structural results returned: %d/%d",
                     returned, retained_n),
-            sprintf("  Regular structural score tests: %d/%d\n",
+            sprintf("  Regular structural score tests: %d/%d",
                     regular, retained_n),
-            sprintf("  Nonregular structural results: %d/%d\n",
+            sprintf("  Nonregular structural results: %d/%d",
                     nonregular, retained_n),
-            sprintf("  Structural-absence discoveries (%s <= 0.05): %d\n",
-                    adjustment_label, discoveries),
-            sep = ""
+            sprintf("  Structural-absence discoveries (%s <= 0.05): %d",
+                    adjustment_label, discoveries)
         )
     }
 
@@ -4796,12 +4536,11 @@ print.sacat <- function(x, ...) {
             x$results$p_adj_relative_abundance <= 0.05,
             na.rm = TRUE
         )
-        cat(
-            sprintf("  Relative-abundance tests formed: %d/%d\n",
+        lines <- c(lines,
+            sprintf("  Relative-abundance tests formed: %d/%d",
                     formed, retained_n),
-            sprintf("  Relative-abundance discoveries (%s <= 0.05): %d\n",
-                    adjustment_label, discoveries),
-            sep = ""
+            sprintf("  Relative-abundance discoveries (%s <= 0.05): %d",
+                    adjustment_label, discoveries)
         )
     }
 
@@ -4809,16 +4548,20 @@ print.sacat <- function(x, ...) {
         discoveries <- sum(
             x$results$p_adj_omnibus <= 0.05, na.rm = TRUE
         )
-        cat(sprintf("  Omnibus discoveries (%s <= 0.05): %d\n",
-                    adjustment_label, discoveries))
+        lines <- c(lines, sprintf(
+            "  Omnibus discoveries (%s <= 0.05): %d",
+            adjustment_label, discoveries
+        ))
     }
 
-    cat("  Results: x$results; formation details: x$diagnostics\n")
+    writeLines(c(
+        lines, "  Results: x$results; formation details: x$diagnostics"
+    ))
     invisible(x)
 }
 
+#' @rdname sacat-methods
 #' @export
-#' @noRd
 as.data.frame.sacat <- function(x, row.names = NULL, optional = FALSE,
                                 ...) {
     as.data.frame(

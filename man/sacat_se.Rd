@@ -44,14 +44,16 @@ analysis. The selected assay is converted to a dense matrix by \code{sacat()};
 allow sufficient memory when using a sparse or delayed assay.
 }
 \examples{
-data("gems_microbiome")
-genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
+data("hmp_oral")
 fit <- sacat_se(
-    gems_microbiome[genera, ], ~ country + group,
-    group = "group", reference = "Infant", library_size = "reads",
-    component = "structural_absence"
+    hmp_oral, ~ site, group = "site", reference = "Buccal Mucosa",
+    library_size = "reads"
 )
-fit$results[, c("taxon", "p_structural_absence")]
+genera <- c("Eikenella", "Actinobacillus", "Megasphaera")
+fit$results[
+    match(genera, fit$results$taxon),
+    c("taxon", "p_adj_structural_absence", "p_adj_relative_abundance")
+]
 }
 \seealso{
 \code{\link[=sacat]{sacat()}}, \link[SummarizedExperiment:SummarizedExperiment]{SummarizedExperiment::SummarizedExperiment}

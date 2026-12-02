@@ -5,8 +5,18 @@ S3method(plot,sacat)
 S3method(print,sacat)
 export(sacat)
 export(sacat_se)
-import(stats)
 importClassesFrom(SummarizedExperiment,SummarizedExperiment)
 importFrom(Rcpp,evalCpp)
 importFrom(graphics,plot)
+importFrom(stats,
+  lm.fit,
+  median,
+  optim,
+  optimHess,
+  pchisq,
+  plogis,
+  pnorm,
+  qlogis,
+  uniroot
+)
 useDynLib(SACAT, .registration = TRUE)

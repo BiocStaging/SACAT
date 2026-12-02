@@ -1,83 +1,78 @@
 # SACAT
 
-**Structural-Absence and Conditional-Abundance Testing** analyzes microbiome
-counts to distinguish associations with taxon absence from associations with
-abundance conditional on presence. Sequencing depth enters the model because
-an observed zero can reflect either structural absence or nondetection.
+In microbiome data, a zero count can reflect either structural absence
+(SA), when the taxon is absent from the sample, or nondetection despite
+presence (ND), when the taxon is present but yields no reads at the
+available sequencing depth. Treating all zeros alike obscures this distinction.
 
-SACAT reports three primary results for each retained taxon:
-
-- **Structural absence (SA):** evidence for a group difference in the
-  probability of absence.
-- **Relative abundance (RA):** evidence for a group difference in mean log
-  relative abundance conditional on presence, standardized over covariates
-  and centered against a reference estimated from other eligible taxa.
-- **Omnibus:** combined evidence from the two components.
-
-The package supports covariate adjustment with an R formula, reports
-component and omnibus p-values with Benjamini–Hochberg adjustment by default,
-and provides diagnostics explaining unavailable tests. Its profile plot aligns
-component evidence, observed detection, estimated zero sources, and observed
-and fitted abundance.
+**Structural-Absence and Conditional-Abundance Testing (SACAT)** uses
+sequencing depth and the distribution of positive counts to quantify how
+much evidence each observed zero provides for structural absence. SACAT
+tests whether the probability of SA differs between groups. For relative
+abundance (RA) conditional on presence, it tests whether a taxon's change
+between groups differs from the typical change among other taxa.
+Both tests allow for covariate adjustment, and an omnibus
+test combines their evidence for a group association.
 
 ## Installation
 
-Install SACAT from GitHub using R 4.6.0 or later and a C++ compiler.
+Use BiocManager to install SACAT in R 4.6.0 or later.
 
 ```r
-install.packages(c("BiocManager", "remotes"))
-BiocManager::install("Statwright/SACAT")
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install("SACAT")
 ```
 
 ## Input and analysis
 
-Supply raw, nonnegative integer counts with taxa in rows and samples in
-columns. Sample names must match the metadata row names. When selecting
-taxa, keep each sample's original library size. SACAT requires a binary
-group and complete values for the variables used in the analysis.
+Start with a table of raw read counts, with one row per taxon and one
+column per sample. The sample metadata identify the two groups you want
+to compare. If you filter out taxa, use each sample's original total read
+count as its sequencing depth.
 
-The bundled `gems_microbiome` dataset contains stool 16S counts for
-328 children without diarrhea in the Global Enteric Multicenter Study.
-We compare 191 infants aged 1–11 months with 137 children aged 24–58 months,
-adjusting for country. The analysis includes all 41 named bacterial genera
-detected in at least 20% of these children. [Pop et al. (2014)][gems-paper]
+For example, we compare two oral sites using data from the Human Microbiome
+Project. Each of 61 donors contributed one sample to the analysis, giving
+31 samples from the inner cheek and 30 from the tongue. We analyze the
+41 genera detected in at least 20% of these samples.
+[Human Microbiome Project Consortium (2012)][hmp-paper]
+
+The code below fits SACAT with the cheek as the reference and plots the
+results for three genera.
 
 ```r
 library(SACAT)
-data("gems_microbiome", package = "SACAT")
+data("hmp_oral", package = "SACAT")
 
 fit <- sacat_se(
-    gems_microbiome,
-    formula = ~ country + group,
-    group = "group",
-    reference = "Infant",
-    library_size = "reads",
-    store_plot_data = TRUE
+    hmp_oral, ~ site, group = "site", reference = "Buccal Mucosa",
+    library_size = "reads", store_plot_data = TRUE, verbose = TRUE
 )
 fit
 
-genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
-plot(fit, features = genera, group_labels = c("1-11 mo", "24-58 mo"))
+genera <- c("Eikenella", "Actinobacillus", "Megasphaera")
+plot(fit, features = genera, group_labels = c("Cheek", "Tongue"))
 ```
 
-![Component tests, detection and abundance for three GEMS genera][gems-plot]
+![Component tests, detection and abundance at two oral sites for three HMP genera][hmp-plot]
 
-In older children, *Haemophilus* showed evidence of lower structural absence
-(SA only), *Lactobacillus* of lower abundance conditional on presence
-(RA only), and *Faecalibacterium* of both lower absence and higher abundance.
-The three rows come from the same fit, with BH adjustment across all 41 genera
-for each test.
+Nine of the 41 genera were significantly associated with oral site
+(Benjamini–Hochberg-adjusted omnibus *p* < 0.05). The figure shows three
+of them. For *Eikenella*, the SA test supported a higher probability of
+absence on the tongue than on the cheek. The RA test detected site
+differences for *Actinobacillus* and *Megasphaera*. When present,
+*Actinobacillus* had lower fitted relative abundance on the tongue than
+on the cheek. *Megasphaera* showed the opposite pattern.
 
-[gems-paper]: https://doi.org/10.1186/gb-2014-15-6-r76
-[gems-plot]: man/figures/gems-age-profile.png
-
-For a count matrix and a metadata frame, use `sacat()` directly.
+[hmp-paper]: https://doi.org/10.1038/nature11234
+[hmp-plot]: man/figures/hmp-oral-profile.png
 
 ## Documentation and support
 
-The [vignette](https://github.com/Statwright/SACAT/blob/HEAD/vignettes/SACAT.Rmd)
-walks through data preparation, fitting, interpretation, and plotting. For
-function arguments and examples, open the package help in R.
+Run `vignette("SACAT", package = "SACAT")` in R to see the fitted results,
+diagnostics, and profile plot.
+For function arguments and examples,
+open the package help in R.
 
 ```r
 help("sacat", package = "SACAT")

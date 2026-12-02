@@ -27,8 +27,10 @@
 
 \item{features}{Optional unique taxon names, displayed in the supplied order.}
 
-\item{selection}{Select omnibus-significant taxa, the top-ranked taxa,
-or all eligible taxa. Ignored when \code{features} is supplied.}
+\item{selection}{Select taxa by adjusted omnibus p-value.
+Use \code{"significant"} for those at or below \code{alpha}, \code{"top"} for the
+smallest values, or \code{"all"} for all eligible taxa. Explicit \code{features}
+determine the rows when supplied.}
 
 \item{max_features}{Maximum number of automatically selected taxa.
 Ignored for \code{selection = "all"} or explicit \code{features}.}
@@ -38,8 +40,9 @@ Ignored for \code{selection = "all"} or explicit \code{features}.}
 \item{group_colors}{Two colors, in reference/comparison order, for observed
 abundance distributions.}
 
-\item{zero_colors}{Three colors for detected samples, estimated SA, and
-estimated ND, respectively.}
+\item{zero_colors}{Colors for observed detection, estimated structural
+absence (SA), and estimated nondetection despite presence (ND),
+in that order.}
 
 \item{file}{Optional PDF, PNG, or SVG filename. Without it, draw on the
 current graphics device.}
@@ -58,46 +61,41 @@ has no boundary.}
 \item{...}{Reserved for graphical extensions.}
 }
 \value{
-Invisibly, a list containing the displayed data and graphical settings.
+Assign \code{p <- plot(fit)} to inspect the test results and fitted
+abundances in \code{p$data}, the bar segments in \code{p$zero_sources}, and the
+individual observations in \code{p$positive_abundance}.
 }
 \description{
-Aligns component evidence, observed detection with estimated zero sources,
-and observed and fitted abundance for selected taxa.
+For each selected taxon, plot the component tests alongside observed
+detection, estimated sources of zeros, and abundance in each group.
 }
 \details{
-Panel A shows the structural-absence (SA) score statistic and the signed
-square root of the adjusted relative-abundance (RA) likelihood-ratio
-statistic. Positive values indicate higher SA or reference-corrected RA
-in the comparison group. Filled circles mark component adjusted p-values
-at or below \code{alpha}; open circles mark values above it. Dashed lines show
-component-specific BH discovery boundaries computed from the complete
-retained families. Taxon superscripts summarize omnibus adjusted p-values.
+\strong{A. Component tests.} A positive structural-absence (SA) statistic
+favors more frequent absence in the comparison group at the same
+covariate values. A positive relative-abundance (RA) statistic means
+the taxon's comparison-to-reference abundance ratio when present exceeds
+the typical ratio for other taxa. Filled points mark adjusted component
+p-values at or below \code{alpha}, and open points mark values above it.
+With BH adjustment, dashed lines show each component's cutoff across
+all retained taxa. One, two, or three stars beside a taxon mark adjusted
+omnibus p-values at or below 0.05, 0.01, or 0.001, respectively.
 
-Panel B shows each group's observed detection fraction and estimated
-contributions of structural absence and nondetection (ND) to observed zeros.
-For each zero, the SA contribution is its posterior SA probability from the
-group-inclusive structural plotting fit; the ND contribution is its
-complement. Positive counts contribute to detected samples. These quantities
-are averaged within the observed groups and sum to one. An undivided,
-unfilled zero segment marked \verb{--} denotes an unavailable zero-source fit.
+\strong{B. Detection and sources of zeros.} Each bar represents all samples in
+one group. It shows the observed share with positive counts and divides
+the remaining share between estimated absence and presence without
+detection. A segment marked \verb{--} shows zeros whose sources could not
+be estimated.
 
-Panel C shows positive observed relative abundances as points and boxplots,
-with library sizes from the fitted analysis. Boxplots summarize log10
-relative abundance: the box spans the quartiles, the line marks the median,
-and whiskers extend to observations within 1.5 interquartile ranges.
-Diamonds show the exponentiated mean fitted log relative abundance
-conditional on presence, standardized over all observed covariate profiles.
-Both are displayed as percentages on a log scale. The raw abundance
-contrast is the natural log of the ratio of the comparison-group diamond
-to the reference-group diamond. The RA test in Panel A subtracts the
-estimated cross-taxon reference from this contrast.
-
-Plotting uses data prepared by \code{\link[=sacat]{sacat()}} with \code{store_plot_data = TRUE}.
-It does not refit the model or change statistical results.
+\strong{C. Observed and fitted abundance.} Points and boxes show observed
+read percentages among detections, on a log scale. Diamonds show the
+fitted geometric mean relative abundance when present, before the
+comparison with other taxa in panel A.
 }
 \examples{
-example("sacat", echo = FALSE)
-plot(fit, features = c("Haemophilus", "Lactobacillus", "Faecalibacterium"),
-     group_labels = c("1-11 mo", "24-58 mo"))
+data("hmp_oral_fit")
+plot(
+    hmp_oral_fit, features = c("Eikenella", "Actinobacillus", "Megasphaera"),
+    group_labels = c("Cheek", "Tongue")
+)
 
 }

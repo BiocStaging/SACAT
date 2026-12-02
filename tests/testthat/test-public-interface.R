@@ -310,7 +310,7 @@ test_that("public numerical and formation controls have stable defaults", {
     expect_identical(eval(defaults$structural_quadrature_points), 1001L)
     expect_identical(eval(defaults$abundance_quadrature_points), 41L)
     expect_identical(eval(defaults$workers), 1L)
-    expect_identical(eval(defaults$verbose), FALSE)
+    expect_identical(defaults$verbose, quote(interactive()))
     expect_identical(eval(defaults$store_plot_data), FALSE)
     expect_setequal(getNamespaceExports("SACAT"), c("sacat", "sacat_se"))
 })

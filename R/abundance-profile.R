@@ -27,7 +27,7 @@
     hessian <- matrix(0, p + 1L, p + 1L)
     hessian[seq_len(p), seq_len(p)] <-
         (crossprod(X1, X1 * drop(second1 %*% weight)) -
-         crossprod(X0, X0 * drop(second0 %*% weight))) / n
+            crossprod(X0, X0 * drop(second0 %*% weight))) / n
     cross <- (crossprod(X1, drop(second1 %*% (weight * displacement))) -
         crossprod(X0, drop(second0 %*% (weight * displacement)))) / n
     hessian[seq_len(p), p + 1L] <-
@@ -93,7 +93,7 @@
             ratio[i] * (1 + ratio[i]) * tcrossprod(zero$score[i, ])
     }
     list(score = colSums(score), information = information,
-         nll = -sum(observed$log_h - log_detection))
+        nll = -sum(observed$log_h - log_detection))
 }
 
 .sacat_abundance_profile_decode <- function(lambda, target, X_b, gh) {
@@ -126,7 +126,7 @@
     }
     beta[2L] <- uniroot(fn, c(-40, 40), tol = 1e-11)$root
     list(beta = beta,
-         effect = .sacat_abundance_effect_derivatives(beta, X_b, gh))
+        effect = .sacat_abundance_effect_derivatives(beta, X_b, gh))
 }
 
 .sacat_abundance_profile_numeric_fit <- function(fit, y, N, X_b, target, gh) {
@@ -185,7 +185,8 @@
                 if (!is.null(candidate) && is.finite(candidate$nll) &&
                     candidate$nll <= result$nll + 1e-9 &&
                     (candidate$nll < result$nll ||
-                     max(abs(candidate$gradient)) < max(abs(result$gradient)))) {
+                    max(abs(candidate$gradient)) <
+                        max(abs(result$gradient)))) {
                     lambda <- trial
                     result <- candidate
                     accepted <- TRUE
@@ -207,7 +208,8 @@
         if (!is.finite(result$score_residue) || result$score_residue > 1e-6) {
             stop("constrained nuisance fit did not converge")
         }
-        if (!is.finite(result$constraint_error) || result$constraint_error > 1e-8) {
+        if (!is.finite(result$constraint_error) ||
+            result$constraint_error > 1e-8) {
             stop("abundance effect constraint did not converge")
         }
         chol(result$information)
@@ -278,7 +280,8 @@
                 if (!is.null(candidate) && is.finite(candidate$nll) &&
                     candidate$nll <= result$nll + 1e-9 &&
                     (candidate$nll < result$nll ||
-                     max(abs(candidate$gradient)) < max(abs(result$gradient)))) {
+                    max(abs(candidate$gradient)) <
+                        max(abs(result$gradient)))) {
                     lambda <- trial
                     result <- candidate
                     accepted <- TRUE
@@ -305,7 +308,8 @@
         if (!is.finite(result$score_residue) || result$score_residue > 1e-6) {
             stop("constrained nuisance fit did not converge")
         }
-        if (!is.finite(result$constraint_error) || result$constraint_error > 1e-8) {
+        if (!is.finite(result$constraint_error) ||
+            result$constraint_error > 1e-8) {
             stop("abundance effect constraint did not converge")
         }
         chol(result$information)
@@ -328,7 +332,7 @@
 }
 
 .sacat_abundance_profile_test <- function(fit, y, N, X_b, background,
-                                          variance, gh) {
+        variance, gh) {
     restricted <- .sacat_abundance_profile_fit(fit, y, N, X_b, background, gh)
     full_nll <- -sum(zt_beta_loglik_by_sample_inference(
         fit$theta, y, N, fit$solver_diagnostics$X_eta, gh
@@ -370,7 +374,7 @@
 }
 
 .sacat_abundance_profile_tests <- function(result, fits, Y, N, X_b, gh,
-                                           cluster = NULL) {
+        cluster = NULL) {
     index <- which(result$formed)
     tasks <- lapply(index, function(j) {
         fit <- fits[[j]]

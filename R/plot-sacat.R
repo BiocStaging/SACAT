@@ -25,7 +25,7 @@
     }
 
     companion_state <- tryCatch(
-        suppressWarnings({
+        {
             conditional_present <- zt_beta_detection_components(
                 stored$conditional_present$par,
                 N,
@@ -52,7 +52,7 @@
                 companion = companion,
                 conditional_present = conditional_present
             )
-        }),
+        },
         error = function(e) NULL
     )
     companion <- companion_state$companion
@@ -178,8 +178,8 @@
 }
 
 .sacat_prepare_plot_data <- function(Y, N, group, results, structural_fits,
-                                     abundance_fits, contrast,
-                                     cluster = NULL) {
+        abundance_fits, contrast,
+        cluster = NULL) {
     taxa <- results$taxon
     structural_one <- function(j) {
         tryCatch(
@@ -239,7 +239,9 @@
             data.frame(
                 feature = taxa[[j]], group = g,
                 detected = mean(Y[selected, j] > 0),
-                estimated_sa = if (available) mean(posterior[selected]) else NA_real_,
+                estimated_sa = if (available) {
+                    mean(posterior[selected])
+                } else NA_real_,
                 estimated_nd = if (available) {
                     mean((Y[selected, j] == 0) - posterior[selected])
                 } else NA_real_,
@@ -288,7 +290,7 @@
         length(raw_p) != n_taxa || length(adjusted_p) != n_taxa ||
         length(z) != n_taxa) {
         stop("the component p-values and statistics are malformed",
-             call. = FALSE)
+            call. = FALSE)
     }
 
     family <- retained & is.finite(raw_p)
@@ -314,11 +316,11 @@
     if (any(!is.finite(adjusted_family)) ||
         max(abs(adjusted_family - recomputed)) > tolerance) {
         stop("stored adjusted p-values do not match BH adjustment",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (any(abs(raw_family[finite_z] - expected_p) > tolerance)) {
         stop("raw p-values do not match the plotted statistics",
-             call. = FALSE)
+            call. = FALSE)
     }
 
     rejected <- recomputed <= alpha
@@ -345,7 +347,7 @@
     if (any(boundary_mismatch &
             abs(raw_family - critical_p) > boundary_tolerance)) {
         stop("the BH decisions do not match the step-up boundary",
-             call. = FALSE)
+            call. = FALSE)
     }
 
     guide$z <- critical_z
@@ -356,7 +358,7 @@
 .sacat_plot_component_guides <- function(x, alpha, show) {
     if (length(show) != 1L || is.na(show) || !is.logical(show)) {
         stop("`show_component_guides` must be TRUE or FALSE.",
-             call. = FALSE)
+            call. = FALSE)
     }
     method <- x$settings$p_adjust_method
     supported <- length(method) == 1L && !is.na(method) &&
@@ -386,7 +388,7 @@
                 problem = NULL
             ),
             error = function(e) list(guide = empty,
-                                     problem = conditionMessage(e))
+                problem = conditionMessage(e))
         )
     }
     structural <- check_component(
@@ -405,16 +407,14 @@
         },
         if (!is.null(abundance$problem)) {
             paste0("present-conditional abundance (",
-                   abundance$problem, ")")
+                abundance$problem, ")")
         }
     )
     if (length(problems)) {
+        details <- paste(problems, collapse = "; ")
         warning(
-            paste0(
-                "Omitted component BH gate",
-                if (length(problems) > 1L) "s" else "",
-                ": ", paste(problems, collapse = "; "), "."
-            ),
+            "Omitted component BH gate",
+            if (length(problems) > 1L) "s" else "", ": ", details, ".",
             call. = FALSE
         )
     }
@@ -428,18 +428,18 @@
     if (length(value) != 1L || is.na(value) || !is.numeric(value) ||
         !is.finite(value) || value < 1 || value != as.integer(value)) {
         stop(sprintf("`%s` must be one positive integer.", name),
-             call. = FALSE)
+            call. = FALSE)
     }
     as.integer(value)
 }
 
 .sacat_plot_select <- function(x, features, selection, max_features,
-                               alpha) {
+        alpha) {
     results <- x$results
     diagnostics <- x$diagnostics
     eligible <- diagnostics$retained & diagnostics$formed_omnibus &
         (is.finite(results$z_structural_absence) |
-             is.finite(results$z_relative_abundance)) &
+            is.finite(results$z_relative_abundance)) &
         is.finite(results$p_adj_omnibus)
 
     if (!is.null(features)) {
@@ -455,7 +455,7 @@
             stop(
                 sprintf(
                     "Unknown feature name(s): %s.",
-                    paste(missing_features, collapse = ", ")
+                    toString(missing_features)
                 ),
                 call. = FALSE
             )
@@ -466,7 +466,7 @@
             stop(
                 sprintf(
                     "Feature(s) without a formed omnibus result: %s.",
-                    paste(features[invalid], collapse = ", ")
+                    toString(features[invalid])
                 ),
                 call. = FALSE
             )
@@ -479,17 +479,15 @@
         indices <- indices[results$p_adj_omnibus[indices] <= alpha]
         if (!length(indices)) {
             stop(
-                paste(
-                    "No features meet the adjusted-p threshold; use",
-                    "`selection = \"top\"` or supply `features`."
-                ),
+                "No features meet the adjusted-p threshold; use ",
+                "`selection = \"top\"` or supply `features`.",
                 call. = FALSE
             )
         }
     }
     if (!length(indices)) {
         stop("No formed omnibus results are available to plot.",
-             call. = FALSE)
+            call. = FALSE)
     }
     indices <- indices[order(
         results$p_adj_omnibus[indices],
@@ -504,8 +502,8 @@
 }
 
 .sacat_plot_build_spec <- function(x, features, selection, max_features,
-                                   alpha, group_colors, zero_colors,
-                                   show_component_guides = TRUE) {
+        alpha, group_colors, zero_colors,
+        show_component_guides = TRUE) {
     if (!inherits(x, "sacat")) {
         stop("`x` must be a `sacat` result.", call. = FALSE)
     }
@@ -521,17 +519,17 @@
     }
     payload <- x$plot_data
     if (is.null(payload) || !identical(payload$version, 2L)) {
-        stop(paste(
-            "This fit does not contain the required plotting data; refit with",
-            "`store_plot_data = TRUE`."
-        ), call. = FALSE)
+        stop(
+            "This fit does not contain the required plotting data; refit with ",
+            "`store_plot_data = TRUE`.", call. = FALSE
+        )
     }
     fitted_contrast <- unname(
         x$settings$contrast[c("reference", "comparison")]
     )
     if (!identical(unname(payload$contrast), fitted_contrast)) {
         stop("Stored plotting summaries do not match the fitted contrast.",
-             call. = FALSE)
+            call. = FALSE)
     }
     required_profiles <- c(
         "feature", "abundance_reference", "abundance_comparison",
@@ -545,7 +543,7 @@
         anyNA(profiles$feature) || anyDuplicated(profiles$feature) ||
         !is.data.frame(zeros) ||
         !all(c("feature", "group", "detected", "estimated_sa",
-               "estimated_nd", "status") %in% names(zeros)) ||
+            "estimated_nd", "status") %in% names(zeros)) ||
         !is.data.frame(positive) ||
         !all(c("feature", "group", "abundance") %in% names(positive))) {
         stop("The stored plotting summaries are malformed.", call. = FALSE)
@@ -555,14 +553,14 @@
     if (length(alpha) != 1L || is.na(alpha) || !is.numeric(alpha) ||
         !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
         stop("`alpha` must be one number strictly between zero and one.",
-             call. = FALSE)
+            call. = FALSE)
     }
     check_colors <- function(value, size, name) {
         if (!is.character(value) || length(value) != size || anyNA(value) ||
             is.null(tryCatch(grDevices::col2rgb(value),
                             error = function(e) NULL))) {
             stop(sprintf("`%s` must contain %d valid colors.", name, size),
-                 call. = FALSE)
+                call. = FALSE)
         }
         unname(value)
     }
@@ -574,7 +572,7 @@
     profile_index <- match(results$taxon, profiles$feature)
     if (anyNA(profile_index)) {
         stop("Stored plotting summaries do not match `x$results`.",
-             call. = FALSE)
+            call. = FALSE)
     }
     zero_index <- match(
         paste(rep(results$taxon, each = 2L), rep(0:1, nrow(results))),
@@ -582,14 +580,14 @@
     )
     if (anyNA(zero_index)) {
         stop("Stored zero-source summaries do not match `x$results`.",
-             call. = FALSE)
+            call. = FALSE)
     }
     data <- cbind(
         data.frame(
             feature = results$taxon,
             feature_label = gsub("_", " ", results$taxon, fixed = TRUE),
             stars = vapply(results$p_adj_omnibus, .sacat_plot_stars,
-                           character(1)),
+                character(1)),
             z_structural = results$z_structural_absence,
             p_structural = results$p_adj_structural_absence,
             z_abundance = results$z_relative_abundance,
@@ -599,7 +597,7 @@
             stringsAsFactors = FALSE
         ),
         profiles[profile_index, setdiff(names(profiles), "feature"),
-                 drop = FALSE]
+            drop = FALSE]
     )
     list(
         data = data,
@@ -649,7 +647,7 @@
     quartiles <- stats::quantile(values, c(0.25, 0.5, 0.75), names = FALSE)
     iqr <- quartiles[[3L]] - quartiles[[1L]]
     inside <- values[values >= quartiles[[1L]] - 1.5 * iqr &
-                         values <= quartiles[[3L]] + 1.5 * iqr]
+        values <= quartiles[[3L]] + 1.5 * iqr]
     c(min(inside), quartiles, max(inside))
 }
 
@@ -700,7 +698,7 @@
         x = grid::unit(mean(box[c(2L, 4L)]), "native"), y = center,
         width = grid::unit(box[[4L]] - box[[2L]], "native"), height = 0.19,
         gp = grid::gpar(col = color, lwd = 1,
-                       fill = grDevices::adjustcolor(color, alpha.f = 0.18))
+            fill = grDevices::adjustcolor(color, alpha.f = 0.18))
     )
     grid::grid.segments(
         x0 = grid::unit(box[[3L]], "native"),
@@ -711,19 +709,161 @@
     invisible(box)
 }
 
+.sacat_plot_zero_bars <- function(zero_rows, group_y, colors, muted, gp_small) {
+    for (g in seq_along(group_y)) {
+        fractions <- unlist(zero_rows[g, c(
+            "detected", "estimated_sa", "estimated_nd"
+        )], use.names = FALSE)
+        if (all(is.finite(fractions))) {
+            ends <- c(0, cumsum(fractions))
+            centers <- (ends[-1L] + ends[-length(ends)]) / 2
+            grid::grid.rect(
+                x = centers, y = group_y[[g]],
+                width = fractions, height = 0.22,
+                gp = grid::gpar(fill = colors,
+                                col = "white", lwd = 0.3)
+            )
+        } else {
+            detected <- fractions[[1L]]
+            grid::grid.rect(
+                x = detected / 2, y = group_y[[g]],
+                width = detected, height = 0.22,
+                gp = grid::gpar(fill = colors[[1L]],
+                    col = NA)
+            )
+            if (detected < 1) {
+                grid::grid.rect(
+                    x = (1 + detected) / 2, y = group_y[[g]],
+                    width = 1 - detected, height = 0.22,
+                    gp = grid::gpar(fill = "white", col = muted, lty = 2)
+                )
+                grid::grid.text("--", x = (1 + detected) / 2,
+                                y = group_y[[g]], gp = gp_small)
+            }
+        }
+        grid::grid.rect(
+            x = 0.5, y = group_y[[g]], width = 1, height = 0.22,
+            gp = grid::gpar(fill = NA, col = "#A5A5A5", lwd = 0.4)
+        )
+    }
+}
+
+.sacat_plot_abundance_legend <- function(group_labels, colors, ink, gp_small) {
+    group_text <- lapply(group_labels, function(label) {
+        grid::textGrob(label, gp = gp_small)
+    })
+    item_widths <- lapply(group_text, function(label) {
+        grid::grobWidth(label) + grid::unit(4, "mm")
+    })
+    gap <- grid::unit(6, "mm")
+    left <- grid::unit(0.5, "npc") -
+        (item_widths[[1L]] + item_widths[[2L]] + gap) / 2
+    for (g in seq_along(group_labels)) {
+        grid::grid.points(
+            x = left + grid::unit(1, "mm"), y = 0.82,
+            pch = c(16, 17)[[g]],
+            size = grid::unit(1.4, "mm"),
+            gp = grid::gpar(col = colors[[g]]),
+            name = paste0("sacat-abundance-group-key-", g)
+        )
+        grid::grid.text(
+            group_labels[[g]], x = left + grid::unit(4, "mm"), y = 0.82,
+            just = "left", gp = gp_small,
+            name = paste0("sacat-abundance-group-label-", g)
+        )
+        left <- left + item_widths[[g]] + gap
+    }
+    fitted_label <- grid::textGrob(
+        "Fitted abundance\nConditional on presence", gp = gp_small
+    )
+    label_width <- grid::grobWidth(fitted_label)
+    left <- grid::unit(0.5, "npc") -
+        (label_width + grid::unit(4, "mm")) / 2
+    grid::grid.points(
+        x = left + grid::unit(1, "mm"), y = 0.30, pch = 23,
+        size = grid::unit(2, "mm"),
+        gp = grid::gpar(fill = "white", col = ink)
+    )
+    grid::grid.text(
+        fitted_label$label,
+        x = left + grid::unit(4, "mm") + label_width / 2,
+        y = 0.30, gp = gp_small
+    )
+}
+
+.sacat_plot_component_point <- function(
+        statistic, adjusted_p, guide, alpha, ink, gp_small) {
+    grid::grid.segments(
+        x0 = grid::unit(0, "native"), x1 = grid::unit(0, "native"),
+        y0 = 0, y1 = 1, gp = grid::gpar(col = "#B6B6B6", lwd = 0.6)
+    )
+    if (is.finite(guide)) {
+        grid::grid.segments(
+            x0 = grid::unit(c(-guide, guide), "native"),
+            x1 = grid::unit(c(-guide, guide), "native"),
+            y0 = 0, y1 = 1,
+            gp = grid::gpar(col = "#888888", lty = 2, lwd = 0.7)
+        )
+    }
+    if (is.finite(statistic)) {
+        grid::grid.segments(
+            x0 = grid::unit(0, "native"),
+            x1 = grid::unit(statistic, "native"),
+            y0 = 0.5, y1 = 0.5,
+            gp = grid::gpar(col = "#B5B5B5", lwd = 0.7)
+        )
+        grid::grid.points(
+            x = grid::unit(statistic, "native"), y = 0.5,
+            pch = 21, size = grid::unit(2.2, "mm"),
+            gp = grid::gpar(
+                col = ink, lwd = 0.9,
+                fill = if (is.finite(adjusted_p) &&
+                    adjusted_p <= alpha) ink else "white"
+            )
+        )
+    } else {
+        grid::grid.text("--", gp = gp_small)
+    }
+}
+
+.sacat_plot_taxon_abundance <- function(spec, i, group_y, ink) {
+    data <- spec$data
+    for (g in 0:1) {
+        values <- spec$positive_abundance$abundance[
+            spec$positive_abundance$feature == data$feature[[i]] &
+            spec$positive_abundance$group == g
+        ]
+        .sacat_plot_draw_box(
+            values, group_y[[g + 1L]], spec$group_colors[[g + 1L]],
+            c(16, 17)[[g + 1L]]
+        )
+        fitted <- c(data$abundance_reference[[i]],
+                    data$abundance_comparison[[i]])[[g + 1L]]
+        if (is.finite(fitted) && fitted > 0) {
+            grid::grid.points(
+                x = grid::unit(log10(fitted), "native"),
+                y = group_y[[g + 1L]], pch = 23,
+                size = grid::unit(2, "mm"),
+                gp = grid::gpar(fill = "white", col = ink, lwd = 0.8)
+            )
+        }
+    }
+}
+
 .sacat_plot_draw <- function(spec) {
     data <- spec$data
     n <- nrow(data)
     ink <- "#252525"
     muted <- "#6F6F6F"
     gp_title <- grid::gpar(col = ink, fontsize = 9, fontface = "bold",
-                          lineheight = 1.05)
+        lineheight = 1.05)
     gp_label <- grid::gpar(col = ink, fontsize = 8.5, fontface = "italic",
-                          lineheight = 1)
+        lineheight = 1)
     gp_small <- grid::gpar(col = ink, fontsize = 8, lineheight = 1)
     labels <- lapply(seq_len(n), function(i) {
+        label <- strwrap(data$feature_label[[i]], width = 20)
         grid::textGrob(
-            paste(strwrap(data$feature_label[[i]], width = 20), collapse = "\n"),
+            paste(label, collapse = "\n"),
             rot = 45, gp = gp_label,
             name = paste0("sacat-feature-label-", i)
         )
@@ -733,9 +873,10 @@
     }, character(1))
     feature_width <- do.call(grid::unit.pmax, lapply(labels, grid::grobWidth)) +
         grid::unit(10, "pt")
-    group_width <- do.call(grid::unit.pmax, lapply(group_labels, function(label) {
+    group_widths <- lapply(group_labels, function(label) {
         grid::grobWidth(grid::textGrob(label, gp = gp_small))
-    })) + grid::unit(4, "pt")
+    })
+    group_width <- do.call(grid::unit.pmax, group_widths) + grid::unit(4, "pt")
     layout <- grid::grid.layout(
         nrow = n + 5L, ncol = 10L,
         widths = grid::unit.c(
@@ -769,13 +910,15 @@
     headings <- list(
         list(cols = 3:5, tag = "A", text = "Component evidence"),
         list(cols = 7:8, tag = "B",
-             text = "Observed detection and\nestimated zero sources"),
+            text = "Observed detection and\nestimated zero sources"),
         list(cols = 10L, tag = "C", text = "Observed and fitted\nabundance")
     )
     for (heading in headings) {
         in_cell(1L, heading$cols, function() {
-            grid::grid.text(heading$tag, x = 0, y = 0.9, just = c("left", "top"),
-                            gp = grid::gpar(fontsize = 10, fontface = "bold"))
+            grid::grid.text(
+                heading$tag, x = 0, y = 0.9, just = c("left", "top"),
+                gp = grid::gpar(fontsize = 10, fontface = "bold")
+            )
             grid::grid.text(heading$text, y = 0.45, gp = gp_title)
         })
     }
@@ -785,7 +928,7 @@
     z <- c(data$z_structural, data$z_abundance)
     if (isTRUE(spec$component_guides$enabled)) {
         z <- c(z, spec$component_guides$structural$z,
-               spec$component_guides$abundance$z)
+            spec$component_guides$abundance$z)
     }
     z <- z[is.finite(z)]
     step <- max(1, ceiling(max(abs(z), 1) / 2))
@@ -821,45 +964,20 @@
                 )
             }
         })
-        for (k in 1:2) {
+        for (k in seq_len(2L)) {
             statistic <- if (k == 1L) data$z_structural[[i]] else
                 data$z_abundance[[i]]
             adjusted_p <- if (k == 1L) data$p_structural[[i]] else
                 data$p_abundance[[i]]
-            guide <- if (k == 1L) spec$component_guides$structural$z else
-                spec$component_guides$abundance$z
+            guide <- NA_real_
+            if (isTRUE(spec$component_guides$enabled)) {
+                guide <- if (k == 1L) spec$component_guides$structural$z else
+                    spec$component_guides$abundance$z
+            }
             in_cell(row, c(3L, 5L)[[k]], function() {
-                grid::grid.segments(
-                    x0 = grid::unit(0, "native"), x1 = grid::unit(0, "native"),
-                    y0 = 0, y1 = 1, gp = grid::gpar(col = "#B6B6B6", lwd = 0.6)
+                .sacat_plot_component_point(
+                    statistic, adjusted_p, guide, spec$alpha, ink, gp_small
                 )
-                if (isTRUE(spec$component_guides$enabled) && is.finite(guide)) {
-                    grid::grid.segments(
-                        x0 = grid::unit(c(-guide, guide), "native"),
-                        x1 = grid::unit(c(-guide, guide), "native"),
-                        y0 = 0, y1 = 1,
-                        gp = grid::gpar(col = "#888888", lty = 2, lwd = 0.7)
-                    )
-                }
-                if (is.finite(statistic)) {
-                    grid::grid.segments(
-                        x0 = grid::unit(0, "native"),
-                        x1 = grid::unit(statistic, "native"),
-                        y0 = 0.5, y1 = 0.5,
-                        gp = grid::gpar(col = "#B5B5B5", lwd = 0.7)
-                    )
-                    grid::grid.points(
-                        x = grid::unit(statistic, "native"), y = 0.5,
-                        pch = 21, size = grid::unit(2.2, "mm"),
-                        gp = grid::gpar(
-                            col = ink, lwd = 0.9,
-                            fill = if (is.finite(adjusted_p) &&
-                                       adjusted_p <= spec$alpha) ink else "white"
-                        )
-                    )
-                } else {
-                    grid::grid.text("--", gp = gp_small)
-                }
             }, xscale = z_domain)
         }
 
@@ -869,71 +987,20 @@
         })
         zero_rows <- spec$zero_sources[(2L * i - 1L):(2L * i), , drop = FALSE]
         in_cell(row, 8L, function() {
-            for (g in 1:2) {
-                fractions <- unlist(zero_rows[g, c(
-                    "detected", "estimated_sa", "estimated_nd"
-                )], use.names = FALSE)
-                if (all(is.finite(fractions))) {
-                    ends <- c(0, cumsum(fractions))
-                    for (j in 1:3) {
-                        grid::grid.rect(
-                            x = mean(ends[j:(j + 1L)]), y = group_y[[g]],
-                            width = fractions[[j]], height = 0.22,
-                            gp = grid::gpar(fill = spec$zero_colors[[j]],
-                                           col = "white", lwd = 0.3)
-                        )
-                    }
-                } else {
-                    detected <- fractions[[1L]]
-                    grid::grid.rect(
-                        x = detected / 2, y = group_y[[g]],
-                        width = detected, height = 0.22,
-                        gp = grid::gpar(fill = spec$zero_colors[[1L]],
-                                       col = NA)
-                    )
-                    if (detected < 1) {
-                        grid::grid.rect(
-                            x = (1 + detected) / 2, y = group_y[[g]],
-                            width = 1 - detected, height = 0.22,
-                            gp = grid::gpar(fill = "white", col = muted, lty = 2)
-                        )
-                        grid::grid.text("--", x = (1 + detected) / 2,
-                                        y = group_y[[g]], gp = gp_small)
-                    }
-                }
-                grid::grid.rect(
-                    x = 0.5, y = group_y[[g]], width = 1, height = 0.22,
-                    gp = grid::gpar(fill = NA, col = "#A5A5A5", lwd = 0.4)
-                )
-            }
+            .sacat_plot_zero_bars(
+                zero_rows, group_y, spec$zero_colors, muted, gp_small
+            )
         })
         in_cell(row, 10L, function() {
-            for (g in 0:1) {
-                values <- spec$positive_abundance$abundance[
-                    spec$positive_abundance$feature == data$feature[[i]] &
-                    spec$positive_abundance$group == g
-                ]
-                .sacat_plot_draw_box(
-                    values, group_y[[g + 1L]], spec$group_colors[[g + 1L]],
-                    c(16, 17)[[g + 1L]]
-                )
-                fitted <- c(data$abundance_reference[[i]],
-                            data$abundance_comparison[[i]])[[g + 1L]]
-                if (is.finite(fitted) && fitted > 0) {
-                    grid::grid.points(
-                        x = grid::unit(log10(fitted), "native"),
-                        y = group_y[[g + 1L]], pch = 23,
-                        size = grid::unit(2, "mm"),
-                        gp = grid::gpar(fill = "white", col = ink, lwd = 0.8)
-                    )
-                }
-            }
+            .sacat_plot_taxon_abundance(spec, i, group_y, ink)
         }, xscale = abundance$domain)
     }
     axis_row <- n + 3L
     for (column in c(3L, 5L)) {
         in_cell(axis_row, column, function() {
-            .sacat_plot_axis(z_ticks, format(z_ticks, trim = TRUE), z_domain, "")
+            .sacat_plot_axis(
+                z_ticks, format(z_ticks, trim = TRUE), z_domain, ""
+            )
         })
     }
     in_cell(axis_row, 3:5, function() {
@@ -942,16 +1009,16 @@
     })
     in_cell(axis_row, 8L, function() {
         .sacat_plot_axis(seq(0, 1, by = 0.25), c("0", "25", "50", "75", "100"),
-                         c(0, 1), "Share of samples (%)")
+            c(0, 1), "Share of samples (%)")
     })
     in_cell(axis_row, 10L, function() {
         .sacat_plot_axis(abundance$ticks, abundance$labels, abundance$domain,
-                         "Relative abundance (%)\n(log scale)")
+            "Relative abundance (%)\n(log scale)")
     })
 
     legend_row <- n + 4L
     in_cell(legend_row, 3:5, function() {
-        for (j in 1:2) {
+        for (j in seq_len(2L)) {
             y <- c(0.72, 0.37)[[j]]
             grid::grid.points(
                 x = 0.05, y = y, pch = 21, size = grid::unit(1.9, "mm"),
@@ -959,7 +1026,7 @@
             )
             grid::grid.text(
                 paste(spec$adjustment_label, c("<=", ">")[[j]],
-                      format(spec$alpha, trim = TRUE)),
+                    format(spec$alpha, trim = TRUE)),
                 x = 0.14, y = y, just = "left", gp = gp_small
             )
         }
@@ -967,57 +1034,20 @@
     in_cell(legend_row, 7:8, function() {
         x <- c(0.16, 0.5, 0.84)
         grid::grid.rect(x = x, y = 0.73, width = grid::unit(2.1, "mm"),
-                         height = grid::unit(2.1, "mm"),
-                         gp = grid::gpar(fill = spec$zero_colors, col = NA))
+            height = grid::unit(2.1, "mm"),
+            gp = grid::gpar(fill = spec$zero_colors, col = NA))
         grid::grid.text(c("Detected", "Estimated\nSA", "Estimated\nND"),
                         x = x, y = 0.35, gp = gp_small)
     })
     in_cell(legend_row, 10L, function() {
-        group_text <- lapply(group_labels, function(label) {
-            grid::textGrob(label, gp = gp_small)
-        })
-        item_widths <- lapply(group_text, function(label) {
-            grid::grobWidth(label) + grid::unit(4, "mm")
-        })
-        gap <- grid::unit(6, "mm")
-        left <- grid::unit(0.5, "npc") -
-            (item_widths[[1L]] + item_widths[[2L]] + gap) / 2
-        for (g in 1:2) {
-            grid::grid.points(
-                x = left + grid::unit(1, "mm"), y = 0.82,
-                pch = c(16, 17)[[g]],
-                size = grid::unit(1.4, "mm"),
-                gp = grid::gpar(col = spec$group_colors[[g]]),
-                name = paste0("sacat-abundance-group-key-", g)
-            )
-            grid::grid.text(
-                group_labels[[g]], x = left + grid::unit(4, "mm"), y = 0.82,
-                just = "left", gp = gp_small,
-                name = paste0("sacat-abundance-group-label-", g)
-            )
-            left <- left + item_widths[[g]] + gap
-        }
-        fitted_label <- grid::textGrob(
-            "Fitted abundance\nConditional on presence", gp = gp_small
-        )
-        label_width <- grid::grobWidth(fitted_label)
-        left <- grid::unit(0.5, "npc") -
-            (label_width + grid::unit(4, "mm")) / 2
-        grid::grid.points(
-            x = left + grid::unit(1, "mm"), y = 0.30, pch = 23,
-            size = grid::unit(2, "mm"),
-            gp = grid::gpar(fill = "white", col = ink)
-        )
-        grid::grid.text(
-            fitted_label$label,
-            x = left + grid::unit(4, "mm") + label_width / 2,
-            y = 0.30, gp = gp_small
+        .sacat_plot_abundance_legend(
+            group_labels, spec$group_colors, ink, gp_small
         )
     })
-    in_cell(n + 5L, 1:10, function() {
+    in_cell(n + 5L, seq_len(10L), function() {
         grid::grid.text(
             paste0("Omnibus ", spec$adjustment_label,
-                   ":  * <= 0.05   ** <= 0.01   *** <= 0.001"),
+                ":  * <= 0.05   ** <= 0.01   *** <= 0.001"),
             x = 0, just = "left", gp = grid::gpar(col = muted, fontsize = 7)
         )
     })
@@ -1029,14 +1059,14 @@
     extension <- tolower(sub("^.*\\.", "", file))
     if (identical(extension, "pdf")) {
         grDevices::pdf(file, width = width, height = height,
-                       onefile = FALSE, useDingbats = FALSE, bg = "white")
+            onefile = FALSE, useDingbats = FALSE, bg = "white")
     } else if (identical(extension, "png")) {
         grDevices::png(file, width = width, height = height,
-                       units = "in", res = dpi, bg = "white")
+            units = "in", res = dpi, bg = "white")
     } else if (identical(extension, "svg")) {
         if (!isTRUE(capabilities("cairo"))) {
             stop("SVG output requires an R build with Cairo support.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         grDevices::svg(file, width = width, height = height, bg = "white")
     } else {
@@ -1047,51 +1077,45 @@
 
 #' Plot a SACAT association profile
 #'
-#' Aligns component evidence, observed detection with estimated zero sources,
-#' and observed and fitted abundance for selected taxa.
+#' For each selected taxon, plot the component tests alongside observed
+#' detection, estimated sources of zeros, and abundance in each group.
 #'
-#' Panel A shows the structural-absence (SA) score statistic and the signed
-#' square root of the adjusted relative-abundance (RA) likelihood-ratio
-#' statistic. Positive values indicate higher SA or reference-corrected RA
-#' in the comparison group. Filled circles mark component adjusted p-values
-#' at or below `alpha`; open circles mark values above it. Dashed lines show
-#' component-specific BH discovery boundaries computed from the complete
-#' retained families. Taxon superscripts summarize omnibus adjusted p-values.
+#' **A. Component tests.** A positive structural-absence (SA) statistic
+#' favors more frequent absence in the comparison group at the same
+#' covariate values. A positive relative-abundance (RA) statistic means
+#' the taxon's comparison-to-reference abundance ratio when present exceeds
+#' the typical ratio for other taxa. Filled points mark adjusted component
+#' p-values at or below `alpha`, and open points mark values above it.
+#' With BH adjustment, dashed lines show each component's cutoff across
+#' all retained taxa. One, two, or three stars beside a taxon mark adjusted
+#' omnibus p-values at or below 0.05, 0.01, or 0.001, respectively.
 #'
-#' Panel B shows each group's observed detection fraction and estimated
-#' contributions of structural absence and nondetection (ND) to observed zeros.
-#' For each zero, the SA contribution is its posterior SA probability from the
-#' group-inclusive structural plotting fit; the ND contribution is its
-#' complement. Positive counts contribute to detected samples. These quantities
-#' are averaged within the observed groups and sum to one. An undivided,
-#' unfilled zero segment marked `--` denotes an unavailable zero-source fit.
+#' **B. Detection and sources of zeros.** Each bar represents all samples in
+#' one group. It shows the observed share with positive counts and divides
+#' the remaining share between estimated absence and presence without
+#' detection. A segment marked `--` shows zeros whose sources could not
+#' be estimated.
 #'
-#' Panel C shows positive observed relative abundances as points and boxplots,
-#' with library sizes from the fitted analysis. Boxplots summarize log10
-#' relative abundance: the box spans the quartiles, the line marks the median,
-#' and whiskers extend to observations within 1.5 interquartile ranges.
-#' Diamonds show the exponentiated mean fitted log relative abundance
-#' conditional on presence, standardized over all observed covariate profiles.
-#' Both are displayed as percentages on a log scale. The raw abundance
-#' contrast is the natural log of the ratio of the comparison-group diamond
-#' to the reference-group diamond. The RA test in Panel A subtracts the
-#' estimated cross-taxon reference from this contrast.
-#'
-#' Plotting uses data prepared by [sacat()] with `store_plot_data = TRUE`.
-#' It does not refit the model or change statistical results.
+#' **C. Observed and fitted abundance.** Points and boxes show observed
+#' read percentages among detections, on a log scale. Diamonds show the
+#' fitted geometric mean relative abundance when present, before the
+#' comparison with other taxa in panel A.
 #'
 #' @param x A `sacat` object fitted with `component = "all"` and
 #'   `store_plot_data = TRUE`.
 #' @param features Optional unique taxon names, displayed in the supplied order.
-#' @param selection Select omnibus-significant taxa, the top-ranked taxa,
-#'   or all eligible taxa. Ignored when `features` is supplied.
+#' @param selection Select taxa by adjusted omnibus p-value.
+#'   Use `"significant"` for those at or below `alpha`, `"top"` for the
+#'   smallest values, or `"all"` for all eligible taxa. Explicit `features`
+#'   determine the rows when supplied.
 #' @param max_features Maximum number of automatically selected taxa.
 #'   Ignored for `selection = "all"` or explicit `features`.
 #' @param alpha Adjusted-p threshold for selection and component markers.
 #' @param group_colors Two colors, in reference/comparison order, for observed
 #'   abundance distributions.
-#' @param zero_colors Three colors for detected samples, estimated SA, and
-#'   estimated ND, respectively.
+#' @param zero_colors Colors for observed detection, estimated structural
+#'   absence (SA), and estimated nondetection despite presence (ND),
+#'   in that order.
 #' @param file Optional PDF, PNG, or SVG filename. Without it, draw on the
 #'   current graphics device.
 #' @param width,height Output dimensions in inches when `file` is supplied.
@@ -1103,12 +1127,16 @@
 #'   has no boundary.
 #' @param ... Reserved for graphical extensions.
 #'
-#' @return Invisibly, a list containing the displayed data and graphical settings.
+#' @return Assign `p <- plot(fit)` to inspect the test results and fitted
+#'   abundances in `p$data`, the bar segments in `p$zero_sources`, and the
+#'   individual observations in `p$positive_abundance`.
 #'
 #' @examples
-#' example("sacat", echo = FALSE)
-#' plot(fit, features = c("Haemophilus", "Lactobacillus", "Faecalibacterium"),
-#'      group_labels = c("1-11 mo", "24-58 mo"))
+#' data("hmp_oral_fit")
+#' plot(
+#'     hmp_oral_fit, features = c("Eikenella", "Actinobacillus", "Megasphaera"),
+#'     group_labels = c("Cheek", "Tongue")
+#' )
 #'
 #' @method plot sacat
 #' @export
@@ -1137,7 +1165,7 @@ plot.sacat <- function(
         if (!is.character(group_labels) || length(group_labels) != 2L ||
             anyNA(group_labels) || any(!nzchar(group_labels))) {
             stop("`group_labels` must contain two non-empty labels.",
-                 call. = FALSE)
+                call. = FALSE)
         }
         spec$contrast <- unname(group_labels)
     }
@@ -1153,9 +1181,10 @@ plot.sacat <- function(
             !is.numeric(height) || length(height) != 1L ||
             !is.finite(height) || height <= 0) {
             stop("`width` and `height` must be positive numbers.",
-                 call. = FALSE)
+                call. = FALSE)
         }
-        if (!is.numeric(dpi) || length(dpi) != 1L || !is.finite(dpi) || dpi <= 0) {
+        if (!is.numeric(dpi) || length(dpi) != 1L ||
+            !is.finite(dpi) || dpi <= 0) {
             stop("`dpi` must be one positive number.", call. = FALSE)
         }
         .sacat_plot_open_device(file, width, height, dpi)

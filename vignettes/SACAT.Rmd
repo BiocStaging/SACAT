@@ -17,23 +17,32 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
 ```
 
-# Overview
+# Introduction
 
-SACAT analyzes microbiome counts to separate evidence for differences in
-structural absence (SA) from differences in relative abundance conditional
-on presence (RA). Sequencing depth enters the model because a zero can
-reflect either absence or nondetection. RA effects are standardized over
-covariates and centered against a reference from other eligible taxa.
-The primary omnibus p-value is `min(1, 2 * min(p_SA, p_RA))`.
-Benjamini–Hochberg (BH) adjustment is applied separately to each result family.
+Suppose a bacterial genus is detected less often on the tongue than on
+the inner cheek. It may be absent from more tongue samples, or lower
+abundance on the tongue may make nondetection despite presence (ND) more
+common.
+**Structural-Absence and Conditional-Abundance Testing (SACAT)** uses
+sequencing depth and the distribution of positive counts to estimate how
+likely an observed zero is to reflect structural absence (SA).
+
+We use oral samples from the Human Microbiome Project to ask which genera
+differ between the two sites. SACAT tests for differences in SA and in
+relative abundance (RA) conditional on presence, and combines the evidence
+in an omnibus test. A related Bioconductor method, [MaAsLin 3][], tests
+for differences in observed detection and in abundance among detected samples.
+
+[MaAsLin 3]: https://bioconductor.org/packages/maaslin3
 
 # Installation
 
-Install SACAT from GitHub using R 4.6.0 or later and a C++ compiler.
+Use BiocManager to install SACAT in R 4.6.0 or later.
 
 ```{r installation, eval=FALSE}
-install.packages(c("BiocManager", "remotes"))
-BiocManager::install("Statwright/SACAT")
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install("SACAT")
 ```
 
 ```{r packages}
@@ -41,107 +50,129 @@ library(SACAT)
 library(SummarizedExperiment)
 ```
 
-# The GEMS age comparison
+# Oral sites in the Human Microbiome Project
 
-The Global Enteric Multicenter Study collected stool samples from children
-with diarrhea and controls without diarrhea. Here we use controls from
-Bangladesh, The Gambia, Kenya, and Mali to compare 191 infants aged 1–11
-months with 137 children aged 24–58 months.
+At their first visit, 61 donors provided samples from both the inner cheek
+(buccal mucosa) and the upper surface of the tongue (tongue dorsum).
+All specimens used here were sequenced at the same center. We randomly
+selected one site per donor while keeping the groups as close in size as
+possible. This gave 31 cheek samples and 30 tongue samples.
+
+The example dataset, `hmp_oral`, contains the counts for all 41 named
+bacterial genera detected in at least 20% of these samples. Load it to
+see the dimensions of the count table and the number of samples from each site.
 
 ```{r example-data}
-data("gems_microbiome", package = "SACAT")
-dim(gems_microbiome)
-table(gems_microbiome$group)
+data("hmp_oral", package = "SACAT")
+dim(hmp_oral)
+table(hmp_oral$site)
 ```
 
-The `counts` assay contains raw 16S counts for the 41 named bacterial genera
-detected in at least 20% of the 328 children. The `reads` column in
-`colData(gems_microbiome)` gives each sample's library size from the full
-count table, before genus selection. Use this original depth when fitting
-a subset of taxa.
+The sample metadata include a column named `reads` that gives the total
+number of reads in each sample before the counts were grouped by genus
+and filtered. We use these totals for sequencing depth.
 
 # Fit and inspect the results
 
-The model compares older children with infants while adjusting for country.
-`sacat_se()` reads the counts and sample annotations from the
-`SummarizedExperiment`. Use `sacat()` for a count matrix and metadata frame.
+The counts and sample information are stored together in a Bioconductor
+`SummarizedExperiment`. The code below fits SACAT to the 41 genera.
+Setting `reference = "Buccal Mucosa"` makes each comparison tongue
+versus cheek. Set `verbose = TRUE` to see progress as the model fits.
 
-```{r fit-model}
+```{r fit-model, message=TRUE}
 fit <- sacat_se(
-    gems_microbiome,
-    formula = ~ country + group,
-    group = "group",
-    reference = "Infant",
-    library_size = "reads",
-    store_plot_data = TRUE
+    hmp_oral, ~ site, group = "site", reference = "Buccal Mucosa",
+    library_size = "reads", store_plot_data = TRUE, verbose = TRUE
 )
 fit
 ```
 
-We can inspect the adjusted p-values for three genera after fitting all 41.
-Each column uses BH adjustment across the full set of genera.
+SACAT applies the Benjamini–Hochberg (BH) adjustment across the 41
+genera separately for each test. Nine genera were significantly associated
+with oral site (BH-adjusted omnibus *p* < 0.05). The table shows the SA,
+RA, and omnibus results for three of them. The Value section of `?sacat`
+lists the corresponding raw p-value columns.
 
 ```{r primary-results}
-genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
-columns <- c("p_adj_structural_absence", "p_adj_relative_abundance",
-             "p_adj_omnibus")
-rows <- match(genera, fit$results$taxon)
-p_values <- fit$results[rows, columns]
-p_values[] <- lapply(p_values, function(p) sprintf("%.3g", p))
+genera <- c("Eikenella", "Actinobacillus", "Megasphaera")
+columns <- c(
+    "taxon", "p_adj_structural_absence",
+    "p_adj_relative_abundance", "p_adj_omnibus"
+)
 knitr::kable(
-    data.frame(Genus = genera, p_values),
-    col.names = c("Genus", "SA", "RA", "Omnibus"),
-    row.names = FALSE
+    format(fit$results[genera, columns], digits = 3),
+    col.names = c("Genus", "SA", "RA", "Omnibus"), row.names = FALSE
 )
 ```
 
-In older children, *Haemophilus* showed evidence of lower structural absence
-(SA only). *Lactobacillus* showed lower relative abundance conditional on
-presence (RA only). For *Faecalibacterium*, older children had both lower
-structural absence and higher relative abundance conditional on presence.
-The omnibus test detected all three associations. For other genera,
-`fit$results` provides the effect estimates and p-values, and
-`fit$diagnostics` reports test availability and numerical warnings.
+*Eikenella* was detected in 21 of 31 cheek samples and 4 of 30 tongue
+samples. Its SA test supported a higher probability of structural absence
+on the tongue.
+
+*Actinobacillus* and *Megasphaera* both had significant RA tests.
+Compared with the cheek, fitted relative abundance when present was lower
+on the tongue for *Actinobacillus* and higher for *Megasphaera*.
+The observed relative abundances followed the same pattern. Among samples where
+*Actinobacillus* was detected, its median relative abundance was 0.399%
+on the cheek and 0.0169% on the tongue. For *Megasphaera*, the
+corresponding medians were 0.0177% and 0.251%.
+
+## Inspecting the diagnostics
+
+SACAT could compute the RA test for 39 of the 41 genera. The diagnostic
+table gives the reason for the other two.
+
+```{r diagnostics}
+d <- fit$diagnostics
+d[!d$formed_relative_abundance, c("taxon", "reason_relative_abundance")]
+```
+
+For *Bulleidia*, the abundance fit did not meet the gradient criterion
+for convergence. For *Streptococcus*, SACAT could not obtain the fit
+under the RA null hypothesis. Both received an RA p-value of 1 in the
+BH adjustment.
+
+If a fit reports an SA warning, check
+`d$warning_structural_absence` alongside `d$formed_structural_absence`.
+For example, `structural_absence_information_ill_conditioned` means the
+data weakly distinguish some fitted absence parameters, even when a test
+is available.
 
 # Plot the association profile
 
-```{r association-profile, dev="svg", fig.width=11.3, fig.height=4.8, out.width="100%"}
-plot(fit, features = genera, group_labels = c("1-11 mo", "24-58 mo"))
+```{r association-profile, dev="svg", out.width="100%", crop=NULL}
+#| fig.width: 11.3
+#| fig.height: 4.8
+plot(fit, features = genera, group_labels = c("Cheek", "Tongue"))
 ```
 
-**A. Component evidence.** Filled points mark BH-adjusted p-values at or
-below 0.05. Positive signed statistics indicate higher structural absence
-or higher reference-adjusted conditional abundance in older children.
-Stars beside the genus names summarize the adjusted omnibus p-values.
+**A. SA and RA tests.** An SA point to the right of zero favors more frequent
+absence on the tongue than on the cheek. An RA point to the right means the
+genus's tongue-to-cheek abundance ratio when present exceeds the typical
+ratio for other genera. Filled points mark significant component tests
+(BH-adjusted *p* ≤ 0.05) and open points mark nonsignificant tests.
+Dashed lines show each component's cutoff across all 41 genera. One, two,
+or three stars beside a genus mark BH-adjusted omnibus *p*-values at or
+below 0.05, 0.01, or 0.001, respectively.
 
-**B. Detection and zero sources.** The blue portion gives the fraction of
-children in whom the genus was detected. The other two portions divide the
-observed zeros between estimated structural absence (SA) and nondetection
-despite presence (ND), using fitted probabilities.
+**B. Detection and sources of zeros.** On the cheek, *Eikenella* was
+detected in 67.7% of samples. SACAT estimates that it was absent in 9.8%
+(SA) and present but undetected in 22.5% (ND).
 
-**C. Abundance.** Each point is a positive observed count divided by that
-sample's full library size, expressed as a percentage. Diamonds show fitted
-abundance conditional on presence, obtained by averaging fitted log abundance
-over the same country profiles for each age group and exponentiating. The
-log ratio of the diamonds gives the raw abundance contrast. The RA test
-centers this contrast against the reference estimated from other genera.
+**C. Abundance when present.** Points and boxes show the percentage of
+reads assigned to the genus in samples where it was detected. Diamonds
+show its fitted geometric mean relative abundance when present. The axis gives
+percentages on a log scale.
 
 # Data source and session information
 
-Pop M, Walker AW, Paulson J, et al. (2014). Diarrhea in young children from
-low-income countries leads to large-scale alterations in intestinal microbiota
-composition. *Genome Biology* **15**, R76. [Study][gems-paper]
+The V3–V5 16S counts and sample annotations come from the
+[Human Microbiome Project][hmp-study] via the Bioconductor experiment data
+package [HMP16SData][hmp-data]. See `?hmp_oral` for the selection criteria.
 
-The counts and sample annotations come from the Bioconductor experiment data
-package [msd16s][gems-data]. See `?gems_microbiome` for the selection criteria.
-
-[gems-paper]: https://doi.org/10.1186/gb-2014-15-6-r76
-[gems-data]: https://bioconductor.org/packages/msd16s/
+[hmp-study]: https://doi.org/10.1038/nature11234
+[hmp-data]: https://bioconductor.org/packages/HMP16SData/
 
 ```{r session-info}
-session <- sessionInfo()
-for (field in intersect(c("BLAS", "LAPACK"), names(session))) {
-    session[[field]] <- basename(session[[field]])
-}
-print(session)
+sessionInfo()
 ```

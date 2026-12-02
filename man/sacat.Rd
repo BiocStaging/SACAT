@@ -19,7 +19,7 @@ sacat(
   min_reference_taxa = 4L,
   structural_quadrature_points = 1001L,
   workers = 1L,
-  verbose = FALSE,
+  verbose = interactive(),
   abundance_quadrature_points = 41L,
   store_plot_data = FALSE
 )
@@ -90,8 +90,8 @@ provides a higher-order comparison.}
 sequentially. Values above one use an ordered, cross-platform PSOCK
 cluster and do not change the taxon order.}
 
-\item{verbose}{Logical. If \code{TRUE}, report arm-level start and completion
-messages.}
+\item{verbose}{Logical. Show fitting progress. Defaults to \code{TRUE} in
+interactive R sessions and \code{FALSE} in scripts.}
 
 \item{abundance_quadrature_points}{Number of Gauss-Hermite nodes used by the
 shared five-start conditional-present search and by subsequent
@@ -102,9 +102,9 @@ use the same log-domain rule as the structural arm. With
 \code{full_output = TRUE}, nondefault rules and fitted latent-scale standard
 deviations above two trigger a fixed-fit higher-order comparison.}
 
-\item{store_plot_data}{Logical. If \code{TRUE}, retain observed positive abundances,
-groupwise detection and estimated zero-source shares, and standardized
-fitted abundance summaries used by \code{plot.sacat()}. This option
+\item{store_plot_data}{Logical. If \code{TRUE}, retain observed positive
+abundances, groupwise detection and estimated zero-source shares, and
+standardized fitted abundance summaries used by \code{plot.sacat()}. This option
 requires \code{component = "all"}. Structural companion summaries reuse the
 configured worker pool. Higher-order quadrature comparisons remain
 controlled by \code{full_output}. This setting only controls the stored plotting
@@ -113,9 +113,12 @@ data; the default \code{FALSE} keeps the fitted object compact.}
 \value{
 An object of class \code{sacat} with elements:
 \describe{
-\item{results}{A taxon-level table for the requested analyses. Adjusted
-p-values use the \code{p_adj_} prefix and the method recorded in
-\code{settings$p_adjust_method}.}
+\item{results}{A table with one row per taxon. The adjusted p-values
+for the structural-absence, relative-abundance, and omnibus tests
+are \code{p_adj_structural_absence}, \code{p_adj_relative_abundance}, and
+\code{p_adj_omnibus}, respectively. The corresponding raw p-values are
+\code{p_structural_absence}, \code{p_relative_abundance}, and \code{p_omnibus}.
+The adjustment method is recorded in \code{settings$p_adjust_method}.}
 \item{diagnostics}{Taxon retention, support counts, component-formation
 status and reason codes, and numerical warnings.}
 \item{settings}{The fitted contrast and analysis settings.}
@@ -196,17 +199,15 @@ analyses include \code{warning_relative_abundance}. Setting \code{full_output = 
 additionally retains detailed fitted objects and reference diagnostics.
 }
 \examples{
-data("gems_microbiome")
+data("hmp_oral")
+counts <- SummarizedExperiment::assay(hmp_oral, "counts")
+samples <- as.data.frame(SummarizedExperiment::colData(hmp_oral))
 fit <- sacat(
-    counts = SummarizedExperiment::assay(gems_microbiome, "counts"),
-    metadata = as.data.frame(SummarizedExperiment::colData(gems_microbiome)),
-    formula = ~ country + group,
-    group = "group", reference = "Infant", library_size = "reads",
-    store_plot_data = TRUE
+    counts[c("Eikenella", "Actinobacillus", "Megasphaera"), ], samples,
+    ~ site, group = "site",
+    reference = "Buccal Mucosa", library_size = "reads",
+    component = "structural_absence"
 )
-genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
-fit$results[match(genera, fit$results$taxon),
-            c("taxon", "p_adj_structural_absence", "p_adj_relative_abundance",
-              "p_adj_omnibus")]
+fit$results[, c("taxon", "p_structural_absence")]
 
 }

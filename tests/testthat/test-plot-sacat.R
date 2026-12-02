@@ -634,7 +634,7 @@ test_that("structural plot summaries preserve companion failure reasons", {
         "structural_absence_no_finite_fit"
     )
 
-    optimization_failure <- expect_no_warning(with_mocked_bindings(
+    expect_warning(optimization_failure <- with_mocked_bindings(
         SACAT:::.sacat_structural_plot_profile(
             y = c(0, 1), N = c(10, 10), fit = fit
         ),
@@ -646,7 +646,7 @@ test_that("structural plot summaries preserve companion failure reasons", {
             list(ok = FALSE, reason = "deliberate_fit_failure")
         },
         .package = "SACAT"
-    ))
+    ), "deliberate optimizer warning")
     expect_identical(
         optimization_failure$status,
         "deliberate_fit_failure"

@@ -19,11 +19,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Yiqian Zhang \email{zhang.16383@osu.edu}
+\strong{Maintainer}: Yiqian Zhang \email{zhang.16383@osu.edu} (\href{https://orcid.org/0009-0004-0296-912X}{ORCID})
 
 Authors:
 \itemize{
-  \item Yiqian Zhang \email{zhang.16383@osu.edu}
+  \item Yiqian Zhang \email{zhang.16383@osu.edu} (\href{https://orcid.org/0009-0004-0296-912X}{ORCID})
 }
 
 }

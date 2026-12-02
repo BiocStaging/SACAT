@@ -143,6 +143,7 @@ Rcpp::NumericVector sacat_gh_log_weights_cpp(
     // for exp(-x^2).  The recurrence is rescaled at every step so the
     // logarithm remains representable even when w_q itself underflows.
     for (int q = 0; q < order; ++q) {
+        if (q % 64 == 0) Rcpp::checkUserInterrupt();
         const long double x = static_cast<long double>(node[q]);
         if (!std::isfinite(static_cast<double>(x))) {
             Rcpp::stop("Quadrature nodes must be finite.");
@@ -244,6 +245,7 @@ Rcpp::NumericVector sacat_count_log_hy_adaptive_cpp(
     Rcpp::NumericVector answer(n);
 
     for (R_xlen_t i = 0; i < n; ++i) {
+        if (i % 64 == 0) Rcpp::checkUserInterrupt();
         const ModeResult mode_result = latent_mode_one(
             y[i], N[i], eta[i], sigma, iterations,
             score_tolerance, bracket_tolerance
@@ -328,6 +330,7 @@ Rcpp::List sacat_count_moments_adaptive_cpp(
     Rcpp::NumericVector score_omega(n);
 
     for (R_xlen_t i = 0; i < n; ++i) {
+        if (i % 64 == 0) Rcpp::checkUserInterrupt();
         const ModeResult mode_result = latent_mode_one(
             y[i], N[i], eta[i], sigma, iterations,
             score_tolerance, bracket_tolerance
@@ -420,6 +423,7 @@ Rcpp::NumericVector sacat_mean_log_relative_cpp(
 
     Rcpp::NumericVector answer(location.size());
     for (R_xlen_t i = 0; i < location.size(); ++i) {
+        if (i % 64 == 0) Rcpp::checkUserInterrupt();
         if (!R_FINITE(location[i])) {
             Rcpp::stop("location must contain only finite values.");
         }

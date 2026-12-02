@@ -31,25 +31,27 @@
 #' @return A `sacat` object, as returned by [sacat()].
 #' @seealso [sacat()], [SummarizedExperiment::SummarizedExperiment]
 #' @examples
-#' data("gems_microbiome")
-#' genera <- c("Haemophilus", "Lactobacillus", "Faecalibacterium")
+#' data("hmp_oral")
 #' fit <- sacat_se(
-#'     gems_microbiome[genera, ], ~ country + group,
-#'     group = "group", reference = "Infant", library_size = "reads",
-#'     component = "structural_absence"
+#'     hmp_oral, ~ site, group = "site", reference = "Buccal Mucosa",
+#'     library_size = "reads"
 #' )
-#' fit$results[, c("taxon", "p_structural_absence")]
+#' genera <- c("Eikenella", "Actinobacillus", "Megasphaera")
+#' fit$results[
+#'     match(genera, fit$results$taxon),
+#'     c("taxon", "p_adj_structural_absence", "p_adj_relative_abundance")
+#' ]
 #' @importClassesFrom SummarizedExperiment SummarizedExperiment
 #' @export
 sacat_se <- function(object, formula, group, library_size,
-                     assay = "counts", ...) {
+        assay = "counts", ...) {
     if (!inherits(object, "SummarizedExperiment")) {
         stop("`object` must be a SummarizedExperiment or a subclass.",
-             call. = FALSE)
+            call. = FALSE)
     }
     if (missing(library_size)) {
-        stop("`library_size` must be supplied explicitly; depths are not inferred from the assay.",
-             call. = FALSE)
+        stop("`library_size` must be supplied explicitly; ",
+            "depths are not inferred from the assay.", call. = FALSE)
     }
     named_assay <- is.character(assay) && length(assay) == 1L &&
         !is.na(assay) && nzchar(assay)
@@ -57,14 +59,14 @@ sacat_se <- function(object, formula, group, library_size,
         is.finite(assay) && assay >= 1 && assay == floor(assay)
     if (!named_assay && !indexed_assay) {
         stop("`assay` must be one non-empty name or a positive integer index.",
-             call. = FALSE)
+            call. = FALSE)
     }
     dots <- match.call(expand.dots = FALSE)$...
     reserved <- intersect(names(dots), c("counts", "metadata", "taxa_are_rows"))
     if (length(reserved)) {
-        stop("Do not supply ", paste(reserved, collapse = ", "),
-             " through `...`; these are determined by `object`.",
-             call. = FALSE)
+        stop("Do not supply ", toString(reserved),
+            " through `...`; these are determined by `object`.",
+            call. = FALSE)
     }
     counts <- SummarizedExperiment::assay(object, i = assay)
     metadata <- as.data.frame(SummarizedExperiment::colData(object))
