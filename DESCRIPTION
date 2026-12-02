@@ -2,7 +2,7 @@ Package: SACAT
 Type: Package
 BiocType: Software
 Title: Structural-Absence and Conditional-Abundance Testing
-Version: 0.99.3
+Version: 0.99.4
 Authors@R:
     person("Yiqian", "Zhang", email = "zhang.16383@osu.edu",
            role = c("aut", "cre"),
